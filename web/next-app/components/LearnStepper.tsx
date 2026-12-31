@@ -264,6 +264,7 @@ const PRACTICE_ROLES: Record<string, readonly string[]> = {
   'arith.place.tens#0': ['place_tens_named', 'place_tens_other'],
   'arith.place.hundreds#0': ['place_hundreds_named', 'place_hundreds_tens', 'place_hundreds_ones'],
   'arith.place.thousands#0': ['place_thousands_named', 'place_thousands_hundreds', 'place_thousands_tens', 'place_thousands_ones'],
+  'arith.place.thousands#1': ['place_thousands_ratio_10', 'place_thousands_ratio_100', 'place_thousands_ratio_1000', 'place_thousands_ten_times_val'],
   'arith.place.millions#0': [
     'place_millions_named',
     'place_millions_hundred_thousands',
@@ -421,6 +422,9 @@ function normalizeSectionMisses(value: unknown, answered: number, correct: numbe
 function secondPracticeDecision(conceptId: string, kpIndex: number, streak?: number) {
   if (process.env.MATHUA_GRADE4 !== '1' || streak !== 1) return undefined
   if (kpIndex === 0 && (conceptId === 'arith.place.tens' || conceptId === 'arith.place.hundreds' || conceptId === 'arith.place.thousands' || conceptId === 'arith.place.millions')) {
+    return 'place_contrast'
+  }
+  if (conceptId === 'arith.place.thousands' && kpIndex === 1) {
     return 'place_contrast'
   }
   if (conceptId === 'arith.div.concept' && (kpIndex === 0 || kpIndex === 1)) return 'div_contrast'
@@ -1942,14 +1946,17 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       const pendingGroupBCheck = family && res.correct
         && isGroupBDecisionFocus(activeRetryFocusRef.current)
         && !groupBDecisionMatchesFocus(conceptId, entry.kpIndex, activeRetryFocusRef.current!, entry.q.question)
-      const pendingRoleCheck = res.correct && !!pendingRole && pendingRole !== gradedRole
+      const serverRecoveryRole = family && res.correct
+        ? practiceRole(res.practice_recovery_focus, conceptId, entry.kpIndex)
+        : undefined
+      const pendingRoleCheck = res.correct && ((!!pendingRole && pendingRole !== gradedRole) || !!serverRecoveryRole)
       const pendingFocusedCheck = pendingRegroupCheck || pendingGroupBCheck || pendingRoleCheck
       // The first correct retry may have repeated the same answer. Ask for
       // a contrast only during recovery, never a fixed pattern in ordinary play.
       const parityRecovery = conceptId === 'arith.factor.even_odd' && sectionMissesRef.current > 0 && consecutive === 0
       const nextRetryFocus = family
         ? (res.correct
-          ? (pendingFocusedCheck ? activeRetryFocusRef.current : parityRecovery ? 'parity_contrast' : undefined)
+          ? (pendingFocusedCheck ? (serverRecoveryRole ?? activeRetryFocusRef.current) : parityRecovery ? 'parity_contrast' : undefined)
           : computeRetryFocusForMiss())
         : undefined
       const nextSectionMisses = family

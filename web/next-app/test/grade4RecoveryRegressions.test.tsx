@@ -2298,6 +2298,110 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     guardMount.unmount()
   })
 
+  it('recovers arith.place.thousands KP 2 ratio distance across reload then contrasts on the second success', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    localStorage.setItem('mathua_guest_id', 'student-pv03-kp2')
+    vi.mocked(api.getLessonReadiness).mockImplementation(async (cid) => ({
+      concept_id: cid,
+      eligible: true,
+      ready: true,
+      weak: [],
+      missing: [],
+      cooldown_active: false,
+    }))
+    let kp2Bookmark: api.Grade4LessonState | null = {
+      concept_id: 'arith.place.thousands',
+      kp_index: 1,
+      consecutive: 0,
+      answered: 2,
+      correct: 2,
+      pending_question: { question: 'Compare the two 2s in 9,282. How many times as great is the value of the 2 on the left as the value of the 2 on the right? (enter a number)', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' },
+      client_seq: 1,
+    }
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'arith.place.thousands',
+      kps: [
+        { ordinal: 1, label: 'Read place values up to thousands', subgoals: [], worked_example: '4,382 = 4,000 + 300 + 80 + 2.', assets: [] },
+        { ordinal: 2, label: 'Compare digits using the 10-times place-value rule', subgoals: [], worked_example: 'In 1,748, the 7 is worth 700. In 7,352, the 7 is one place farther left.', assets: [] },
+      ],
+    } as never)
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({
+      authoritative: true,
+      state: kp2Bookmark,
+      clientSeq: kp2Bookmark?.client_seq ?? 0,
+    }))
+    vi.mocked(api.saveLessonState).mockImplementation(async (st) => {
+      kp2Bookmark = st
+      return true
+    })
+    vi.mocked(api.getLessonPractice).mockImplementation(async (_cid, _count, opts) => {
+      if (opts?.focus === 'place_thousands_ratio_100') {
+        return { questions: [{ question: 'Compare the two 7s in 7,375. How many times as great is the value of the 7 on the left as the value of the 7 on the right? (enter a number)', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never
+      }
+      if (opts?.focus === 'place_thousands_ratio_1000') {
+        return { questions: [{ question: 'Compare the two 8s in 8,328. How many times as great is the value of the 8 on the left as the value of the 8 on the right? (enter a number)', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never
+      }
+      if (opts?.focus === 'place_contrast') {
+        return { questions: [{ question: 'Compare the two 7s in 2,775. How many times as great is the value of the 7 on the left as the value of the 7 on the right? (enter a number)', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never
+      }
+      return { questions: [{ question: 'Compare the two 4s in 1,443. How many times as great is the value of the 4 on the left as the value of the 4 on the right? (enter a number)', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never
+    })
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: false, practice_focus: 'place_thousands_ratio_100', explanation: '200 / 2 = 100.', expected_answer: '100', diagnosis: 'Count the places between the two 2s.', xp: 0, streak: 0 } as never)
+      .mockResolvedValueOnce({ correct: true, practice_focus: 'place_thousands_ratio_100', explanation: '7,000 / 70 = 100.', expected_answer: '100', xp: 1, streak: 1 } as never)
+      .mockResolvedValueOnce({ correct: true, practice_focus: 'place_thousands_ratio_10', practice_recovery_focus: 'place_thousands_ratio_1000', explanation: '700 / 70 = 10.', expected_answer: '10', xp: 1, streak: 2 } as never)
+      .mockResolvedValueOnce({ correct: true, practice_focus: 'place_thousands_ratio_1000', explanation: '8,000 / 8 = 1,000.', expected_answer: '1000', xp: 1, streak: 2 } as never)
+
+    const p2a = render(<LearnStepper conceptId="arith.place.thousands" />)
+    typeAnswer(await findAnswerField(), '10')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.place.thousands',
+        1,
+        expect.objectContaining({ kp_ordinal: 2, focus: 'place_thousands_ratio_100' }),
+      )
+      expect(kp2Bookmark?.retry_focus).toBe('place_thousands_ratio_100')
+      expect(kp2Bookmark?.pending_question?.question).toContain('7,375')
+    })
+    p2a.unmount()
+
+    localStorage.clear()
+    const p2b = render(<LearnStepper conceptId="arith.place.thousands" />)
+    expect(await screen.findByText(/Compare the two 7s in 7,375/)).toBeVisible()
+    typeAnswer(await findAnswerField(), '100')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.place.thousands',
+        1,
+        expect.objectContaining({ kp_ordinal: 2, focus: 'place_contrast' }),
+      )
+      expect(kp2Bookmark?.retry_focus).toBeUndefined()
+      expect(kp2Bookmark?.pending_question?.question).toContain('2,775')
+    })
+    // Answering saved item at streak 1 when server reports unresolved practice_recovery_focus
+    // must NOT close the lesson early; it holds at streak 1 and fetches the missing role.
+    typeAnswer(await findAnswerField(), '10')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.place.thousands',
+        1,
+        expect.objectContaining({ kp_ordinal: 2, focus: 'place_thousands_ratio_1000' }),
+      )
+      expect(api.clearLessonState).not.toHaveBeenCalled()
+      expect(kp2Bookmark?.consecutive).toBe(1)
+      expect(kp2Bookmark?.pending_question?.question).toContain('8,328')
+    })
+    typeAnswer(await findAnswerField(), '1000')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.clearLessonState).toHaveBeenCalledWith('arith.place.thousands', expect.any(Number), 'finished')
+    })
+    p2b.unmount()
+  })
+
   it('contrasts place value, division and regrouping on the second success and preserves a saved prompt on reload', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     vi.mocked(api.getLessonReadiness).mockImplementation(async (cid) => ({

@@ -202,6 +202,10 @@ var arithmeticDecisions = []practiceDecisionCase{
 	{"arith.place.thousands", 1, "place_thousands_hundreds", "what is the value of the digit"},
 	{"arith.place.thousands", 1, "place_thousands_tens", "what is the value of the digit"},
 	{"arith.place.thousands", 1, "place_thousands_ones", "what is the value of the digit"},
+	{"arith.place.thousands", 2, "place_thousands_ratio_10", "How many times as great"},
+	{"arith.place.thousands", 2, "place_thousands_ratio_100", "How many times as great"},
+	{"arith.place.thousands", 2, "place_thousands_ratio_1000", "How many times as great"},
+	{"arith.place.thousands", 2, "place_thousands_ten_times_val", "what is the value of a digit"},
 	{"arith.place.millions", 1, "place_millions_named", "value of the digit in the millions place"},
 	{"arith.place.millions", 1, "place_millions_hundred_thousands", "value of the digit in the hundred-thousands place"},
 	{"arith.place.millions", 1, "place_millions_ten_thousands", "value of the digit in the ten-thousands place"},
@@ -1069,6 +1073,487 @@ func checkShortRoundCoverage(t *testing.T) {
 		}
 	})
 
+	// 1d. PV-03: arith.place.thousands KP 2 ratio-distance recovery (in-lesson
+	// and from Review/Quiz/Starting Check), rejecting same-numeral 100 from
+	// ten-times-value tasks or different ratio distances, preserving saved
+	// unrelated KP 2 prompts across restart and keeping contrast non-repeating.
+	t.Run("pv03_thousands_kp2_ratio_recovery", func(t *testing.T) {
+		hPV3, rebootPV3 := durableFixture(t, true)
+		ownerTok, owner, err := hPV3.app.auth.Signup("Parent", "pv03owner", "Synthetic-Only-947!")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := hPV3.db.SetStudentRole(owner.ID, storage.RoleOwner); err != nil {
+			t.Fatal(err)
+		}
+		ownerID := restartIdentity{ID: owner.ID, Token: ownerTok}
+
+		isRatioDist := func(q, exp string, ratio int) bool {
+			return strings.Contains(strings.ToLower(q), "how many times") &&
+				strings.TrimSpace(exp) == strconv.Itoa(ratio)
+		}
+		tenTimes100Q := "In 5,216, what is the value of a digit 1 that is 10 times as great as the 1 shown here? (enter a number)"
+
+		// A. In-lesson practice miss on ratio-100: must return exact practice_focus,
+		// serve fresh ratio-100 comparisons (never ten-times-value producing 100)
+		// and contrast with a non-100 answer after recovery.
+		whoIn := decisionLearner(t, hPV3, "arith.place.thousands")
+		d := 0.4
+		// Draw real served KP 2 ratio-100 item to confirm real anchor sets PracticeFocus.
+		var realRatio100Q string
+		for seed := 210; seed < 260 && realRatio100Q == ""; seed++ {
+			for _, q := range decisionPractice(t, hPV3, whoIn, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=6&kp_ordinal=2&seed=%d", seed)) {
+				if isRatioDist(q, anchorAnswerFor(t, hPV3, whoIn.ID, "arith.place.thousands", q), 100) {
+					realRatio100Q = q
+					break
+				}
+			}
+		}
+		if realRatio100Q == "" {
+			t.Fatal("PV-03 could not draw real ratio-100 KP 2 prompt")
+		}
+		missInBody, _ := json.Marshal(map[string]any{"concept_id": "arith.place.thousands", "question": realRatio100Q, "answer": "10", "elapsed": 4, "submission_id": "pv03-in-miss"})
+		missInRaw := familyRequest(t, hPV3, whoIn, http.MethodPost, "/api/study/answer", string(missInBody), http.StatusOK)
+		if !strings.Contains(missInRaw, `"practice_focus":"place_thousands_ratio_100"`) {
+			t.Fatalf("PV-03 in-lesson ratio-100 miss did not emit place_thousands_ratio_100: %s", missInRaw)
+		}
+		var retryInQ string
+		for seed := 261; seed <= 272; seed++ {
+			q := decisionPractice(t, hPV3, whoIn, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=2&focus=place_thousands_ratio_100&seed=%d", seed))[0]
+			exp := anchorAnswerFor(t, hPV3, whoIn.ID, "arith.place.thousands", q)
+			if generator.QuestionStem(q) == generator.QuestionStem(realRatio100Q) {
+				t.Fatalf("PV-03 in-lesson retry repeated missed ratio-100 stem: %q", q)
+			}
+			if !isRatioDist(q, exp, 100) {
+				t.Fatalf("PV-03 in-lesson retry drifted from ratio-100 comparison: q=%q exp=%q", q, exp)
+			}
+			if retryInQ == "" {
+				retryInQ = q
+			}
+		}
+		passInBody, _ := json.Marshal(map[string]any{"concept_id": "arith.place.thousands", "question": retryInQ, "answer": "100", "elapsed": 4, "submission_id": "pv03-in-pass"})
+		if raw := familyRequest(t, hPV3, whoIn, http.MethodPost, "/api/study/answer", string(passInBody), http.StatusOK); !strings.Contains(raw, `"correct":true`) {
+			t.Fatalf("PV-03 in-lesson ratio-100 recovery failed: %s", raw)
+		}
+		for seed := 273; seed <= 284; seed++ {
+			q := decisionPractice(t, hPV3, whoIn, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=2&focus=place_contrast&seed=%d", seed))[0]
+			exp := anchorAnswerFor(t, hPV3, whoIn.ID, "arith.place.thousands", q)
+			if strings.TrimSpace(exp) == "100" {
+				t.Fatalf("PV-03 KP 2 place_contrast repeated answer 100 after ratio-100 success: q=%q exp=%q", q, exp)
+			}
+		}
+
+		// A2. KP 2 place_contrast never repeats the first numeric answer across
+		// ten-times-value (10, 100 and 1000) or ratio (10 and 1000) openers.
+		hPV3C, _ := durableFixture(t, true)
+		for _, ctc := range []struct {
+			name string
+			q    string
+			exp  string
+		}{
+			{"ten_times_10", "In 5,261, what is the value of a digit 1 that is 10 times as great as the 1 shown here? (enter a number)", "10"},
+			{"ten_times_100", tenTimes100Q, "100"},
+			{"ten_times_1000", "In 5,126, what is the value of a digit 1 that is 10 times as great as the 1 shown here? (enter a number)", "1000"},
+			{"ratio_10", "Compare the two 4s in 1,443. How many times as great is the value of the 4 on the left as the value of the 4 on the right? (enter a number)", "10"},
+			{"ratio_1000", "Compare the two 8s in 8,328. How many times as great is the value of the 8 on the left as the value of the 8 on the right? (enter a number)", "1000"},
+		} {
+			whoC := decisionLearner(t, hPV3C, "arith.place.thousands")
+			sessC, err := hPV3C.db.CreateSession(whoC.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := hPV3C.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessC.ID, StudentID: whoC.ID, ConceptID: "arith.place.thousands", Source: "practice",
+				Question: ctc.q, Answer: ctc.exp, Expected: ctc.exp, Correct: true, Timestamp: time.Now().UTC().Add(-time.Minute),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			for seed := 285; seed <= 296; seed++ {
+				q := decisionPractice(t, hPV3C, whoC, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=2&focus=place_contrast&seed=%d", seed))[0]
+				exp := anchorAnswerFor(t, hPV3C, whoC.ID, "arith.place.thousands", q)
+				if strings.TrimSpace(exp) == ctc.exp {
+					t.Fatalf("PV-03 %s place_contrast repeated answer %s on seed %d: q=%q exp=%q", ctc.name, ctc.exp, seed, q, exp)
+				}
+			}
+		}
+
+		// B. Assessment misses (Review 6,268 ratio-100, Quiz 2,719 vs 9,123 ratio-100,
+		// Diagnostic 8,328 ratio-1000, Review 1,443 ratio-10) with NO injected focus.
+		for _, tc := range []struct {
+			name    string
+			source  string
+			missedQ string
+			exp     string
+			wrong   string
+			ratio   int
+		}{
+			{"review_ratio_100", "review", "Compare the two 6s in 6,268. How many times as great is the value of the 6 on the left as the value of the 6 on the right? (enter a number)", "100", "10", 100},
+			{"quiz_pair_ratio_100", "quiz", "Compare the digit 2 in 2,719 and in 9,123. How many times as great is the value of the 2 in 2,719 as in 9,123? (enter a number)", "100", "10", 100},
+			{"diagnostic_ratio_1000", "diagnostic", "Compare the two 8s in 8,328. How many times as great is the value of the 8 on the left as the value of the 8 on the right? (enter a number)", "1000", "10", 1000},
+			{"review_ratio_10", "review", "Compare the two 4s in 1,443. How many times as great is the value of the 4 on the left as the value of the 4 on the right? (enter a number)", "10", "100", 10},
+		} {
+			who := decisionLearner(t, hPV3, "arith.place.thousands")
+			sess, err := hPV3.db.CreateSession(who.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := hPV3.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sess.ID, StudentID: who.ID, ConceptID: "arith.place.thousands", Source: tc.source,
+				Question: tc.missedQ, Answer: tc.wrong, Expected: tc.exp, Correct: false, Timestamp: time.Now().UTC().Add(-5 * time.Minute),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var firstQ string
+			for seed := 211; seed <= 222; seed++ {
+				qs := decisionPractice(t, hPV3, who, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=3&kp_ordinal=2&seed=%d", seed))
+				exp := anchorAnswerFor(t, hPV3, who.ID, "arith.place.thousands", qs[0])
+				if generator.QuestionStem(qs[0]) == generator.QuestionStem(tc.missedQ) {
+					t.Fatalf("PV-03 %s repeated exact missed comparison: %q", tc.name, qs[0])
+				}
+				if !isRatioDist(qs[0], exp, tc.ratio) {
+					t.Fatalf("PV-03 %s ordinary KP 2 opener missed ratio %d on seed %d: q=%q exp=%q", tc.name, tc.ratio, seed, qs[0], exp)
+				}
+				if firstQ == "" {
+					firstQ = qs[0]
+				}
+			}
+			if tc.name == "review_ratio_100" {
+				// Complete fresh ratio-100 -> contrast non-100 -> parent keeps independent 0/1 separate from guided 2/2.
+				b1, _ := json.Marshal(map[string]any{"concept_id": "arith.place.thousands", "question": firstQ, "answer": "100", "elapsed": 4, "submission_id": "pv03-rev-1"})
+				if raw := familyRequest(t, hPV3, who, http.MethodPost, "/api/study/answer", string(b1), http.StatusOK); !strings.Contains(raw, `"correct":true`) {
+					t.Fatalf("PV-03 review recovery answer failed: %s", raw)
+				}
+				cQ := decisionPractice(t, hPV3, who, "/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=2&focus=place_contrast&seed=231")[0]
+				cExp := anchorAnswerFor(t, hPV3, who.ID, "arith.place.thousands", cQ)
+				if strings.TrimSpace(cExp) == "100" {
+					t.Fatalf("PV-03 review contrast repeated 100: q=%q exp=%q", cQ, cExp)
+				}
+				b2, _ := json.Marshal(map[string]any{"concept_id": "arith.place.thousands", "question": cQ, "answer": cExp, "elapsed": 4, "submission_id": "pv03-rev-2"})
+				if raw := familyRequest(t, hPV3, who, http.MethodPost, "/api/study/answer", string(b2), http.StatusOK); !strings.Contains(raw, `"correct":true`) {
+					t.Fatalf("PV-03 review contrast answer failed: %s", raw)
+				}
+				evReq, _ := json.Marshal(map[string]any{"student_id": who.ID})
+				evRaw := familyRequest(t, hPV3, ownerID, http.MethodPost, "/api/admin/lantern/evidence", string(evReq), http.StatusOK)
+				var ev struct {
+					Topics []struct {
+						ConceptID          string `json:"concept_id"`
+						Practice           int    `json:"practice"`
+						PracticeCorrect    int    `json:"practice_correct"`
+						Independent        int    `json:"independent"`
+						IndependentCorrect int    `json:"independent_correct"`
+					} `json:"topics"`
+				}
+				if err := json.Unmarshal([]byte(evRaw), &ev); err != nil {
+					t.Fatalf("decode PV-03 evidence: %v", err)
+				}
+				found := false
+				for _, tp := range ev.Topics {
+					if tp.ConceptID == "arith.place.thousands" {
+						found = true
+						if tp.Independent != 1 || tp.IndependentCorrect != 0 || tp.Practice != 2 || tp.PracticeCorrect != 2 {
+							t.Fatalf("PV-03 parent evidence mismatch: %+v", tp)
+						}
+					}
+				}
+				if !found {
+					t.Fatal("PV-03 arith.place.thousands missing from parent evidence")
+				}
+			}
+		}
+
+		// C. Equal-score controls:
+		// (1) Same numeral 100 from ten-times-value does NOT resolve missed ratio-100.
+		whoWrongOp := decisionLearner(t, hPV3, "arith.place.thousands")
+		sessWO, err := hPV3.db.CreateSession(whoWrongOp.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q6268 := "Compare the two 6s in 6,268. How many times as great is the value of the 6 on the left as the value of the 6 on the right? (enter a number)"
+		if _, err := hPV3.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessWO.ID, StudentID: whoWrongOp.ID, ConceptID: "arith.place.thousands", Source: "review",
+			Question: q6268, Answer: "10", Expected: "100", Correct: false, Timestamp: time.Now().UTC().Add(-4 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hPV3.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessWO.ID, StudentID: whoWrongOp.ID, ConceptID: "arith.place.thousands", Source: "review",
+			Question: tenTimes100Q, Answer: "100", Expected: "100", Correct: true, Timestamp: time.Now().UTC().Add(-3 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for seed := 211; seed <= 222; seed++ {
+			q := decisionPractice(t, hPV3, whoWrongOp, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=3&kp_ordinal=2&seed=%d", seed))[0]
+			exp := anchorAnswerFor(t, hPV3, whoWrongOp.ID, "arith.place.thousands", q)
+			if !isRatioDist(q, exp, 100) {
+				t.Fatalf("PV-03 ten-times-value 100 falsely resolved ratio-100 miss on seed %d: q=%q exp=%q", seed, q, exp)
+			}
+		}
+
+		// (2) Different ratio distance (10) does NOT resolve missed ratio-100.
+		whoDiffDist := decisionLearner(t, hPV3, "arith.place.thousands")
+		sessDD, err := hPV3.db.CreateSession(whoDiffDist.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hPV3.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessDD.ID, StudentID: whoDiffDist.ID, ConceptID: "arith.place.thousands", Source: "review",
+			Question: q6268, Answer: "10", Expected: "100", Correct: false, Timestamp: time.Now().UTC().Add(-4 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hPV3.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessDD.ID, StudentID: whoDiffDist.ID, ConceptID: "arith.place.thousands", Source: "practice",
+			Question: "Compare the two 4s in 1,443. How many times as great is the value of the 4 on the left as the value of the 4 on the right? (enter a number)",
+			Answer:   "10", Expected: "10", Correct: true, Timestamp: time.Now().UTC().Add(-2 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for seed := 211; seed <= 222; seed++ {
+			q := decisionPractice(t, hPV3, whoDiffDist, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=2&focus=place_contrast&seed=%d", seed))[0]
+			exp := anchorAnswerFor(t, hPV3, whoDiffDist.ID, "arith.place.thousands", q)
+			if !isRatioDist(q, exp, 100) {
+				t.Fatalf("PV-03 ratio-10 success falsely resolved ratio-100 miss on seed %d: q=%q exp=%q", seed, q, exp)
+			}
+		}
+
+		// (3) Same-score already-resolved control (fresh ratio-100 right on 7,375) retains ordinary KP 2 variety.
+		whoResolved := decisionLearner(t, hPV3, "arith.place.thousands")
+		sessRes, err := hPV3.db.CreateSession(whoResolved.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hPV3.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessRes.ID, StudentID: whoResolved.ID, ConceptID: "arith.place.thousands", Source: "review",
+			Question: q6268, Answer: "10", Expected: "100", Correct: false, Timestamp: time.Now().UTC().Add(-4 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hPV3.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessRes.ID, StudentID: whoResolved.ID, ConceptID: "arith.place.thousands", Source: "review",
+			Question: "Compare the two 7s in 7,375. How many times as great is the value of the 7 on the left as the value of the 7 on the right? (enter a number)",
+			Answer:   "100", Expected: "100", Correct: true, Timestamp: time.Now().UTC().Add(-3 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		sawNonRatio100 := false
+		for seed := 211; seed <= 235; seed++ {
+			q := decisionPractice(t, hPV3, whoResolved, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=2&seed=%d", seed))[0]
+			if !isRatioDist(q, anchorAnswerFor(t, hPV3, whoResolved.ID, "arith.place.thousands", q), 100) {
+				sawNonRatio100 = true
+				break
+			}
+		}
+		if !sawNonRatio100 {
+			t.Fatal("PV-03 already-resolved ratio-100 history lost ordinary KP 2 variety")
+		}
+
+		// D. Saved unrelated KP 2 pending item (ten-times-value 100) survives restart
+		// and answering it right does NOT satisfy missed ratio-100.
+		whoSaved2 := decisionLearner(t, hPV3, "arith.place.thousands")
+		sessS2, err := hPV3.db.CreateSession(whoSaved2.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hPV3.app.eng.SetStudyAnchorBatch(whoSaved2.ID, "arith.place.thousands", map[string]engine.Anchor{
+			tenTimes100Q: {Answer: "100", Explanation: "10 x 10 = 100.", Difficulty: &d},
+		})
+		saveBody2, _ := json.Marshal(map[string]any{
+			"concept_id": "arith.place.thousands", "kp_index": 1, "consecutive": 0, "answered": 2, "correct": 2,
+			"pending_question": map[string]any{"question": tenTimes100Q}, "client_seq": 1,
+		})
+		familyRequest(t, hPV3, whoSaved2, http.MethodPost, "/api/study/lesson-state", string(saveBody2), http.StatusOK)
+		if _, err := hPV3.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessS2.ID, StudentID: whoSaved2.ID, ConceptID: "arith.place.thousands", Source: "review",
+			Question: q6268, Answer: "10", Expected: "100", Correct: false, Timestamp: time.Now().UTC().Add(-2 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		hPV3 = rebootPV3()
+		stRaw2 := familyRequest(t, hPV3, whoSaved2, http.MethodGet, "/api/study/lesson-state?concept=arith.place.thousands", "", http.StatusOK)
+		if !strings.Contains(stRaw2, "5,216") {
+			t.Fatalf("PV-03 saved KP 2 pending prompt lost across restart: %s", stRaw2)
+		}
+		hPV3.app.eng.SetStudyAnchorBatch(whoSaved2.ID, "arith.place.thousands", map[string]engine.Anchor{
+			tenTimes100Q: {Answer: "100", Explanation: "10 x 10 = 100.", Difficulty: &d},
+		})
+		ansTen100, _ := json.Marshal(map[string]any{"concept_id": "arith.place.thousands", "question": tenTimes100Q, "answer": "100", "elapsed": 4, "submission_id": "pv03-saved-100"})
+		if raw := familyRequest(t, hPV3, whoSaved2, http.MethodPost, "/api/study/answer", string(ansTen100), http.StatusOK); !strings.Contains(raw, `"correct":true`) {
+			t.Fatalf("PV-03 saved ten-times-100 answer failed: %s", raw)
+		}
+		for seed := 241; seed <= 252; seed++ {
+			q := decisionPractice(t, hPV3, whoSaved2, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=2&focus=place_contrast&seed=%d", seed))[0]
+			exp := anchorAnswerFor(t, hPV3, whoSaved2.ID, "arith.place.thousands", q)
+			if generator.QuestionStem(q) == generator.QuestionStem(q6268) {
+				t.Fatalf("PV-03 saved-pending follow-up repeated missed 6,268: %q", q)
+			}
+			if !isRatioDist(q, exp, 100) {
+				t.Fatalf("PV-03 saved ten-times-value 100 silently satisfied ratio-100 miss: q=%q exp=%q", q, exp)
+			}
+		}
+
+		// D2. Streak-1 saved-unrelated boundary (both KP 2 and KP 1):
+		// When a learner already has 1 success, misses a different role in Review,
+		// then returns and answers their saved unrelated pending item right,
+		// POST /api/study/answer emits practice_recovery_focus so Learn holds completion
+		// until a fresh matching item (excluding the missed prompt) is solved.
+		// Control: if the saved pending item already matches the missed demand,
+		// practice_recovery_focus is NOT emitted.
+		for _, tc := range []struct {
+			name         string
+			kp           int
+			firstQ       string
+			firstExp     string
+			missedQ      string
+			missedExp    string
+			missedAns    string
+			pendingQ     string
+			pendingExp   string
+			wantRecovery string
+		}{
+			{
+				name:         "kp2_unrelated_pending_holds_for_ratio_10",
+				kp:           2,
+				firstQ:       "In 3,984, what is the value of a digit 8 that is 10 times as great as the 8 shown here? (enter a number)",
+				firstExp:     "800",
+				missedQ:      "Compare the two 8s in 4,881. How many times as great is the value of the 8 on the left as the value of the 8 on the right? (enter a number)",
+				missedExp:    "10",
+				missedAns:    "100",
+				pendingQ:     "Compare the two 3s in 9,323. How many times as great is the value of the 3 on the left as the value of the 3 on the right? (enter a number)",
+				pendingExp:   "100",
+				wantRecovery: "place_thousands_ratio_10",
+			},
+			{
+				name:         "kp2_matching_pending_control_clears",
+				kp:           2,
+				firstQ:       "In 3,984, what is the value of a digit 8 that is 10 times as great as the 8 shown here? (enter a number)",
+				firstExp:     "800",
+				missedQ:      "Compare the two 8s in 4,881. How many times as great is the value of the 8 on the left as the value of the 8 on the right? (enter a number)",
+				missedExp:    "10",
+				missedAns:    "100",
+				pendingQ:     "Compare the two 4s in 1,443. How many times as great is the value of the 4 on the left as the value of the 4 on the right? (enter a number)",
+				pendingExp:   "10",
+				wantRecovery: "",
+			},
+			{
+				name:         "kp1_unrelated_pending_holds_for_tens",
+				kp:           1,
+				firstQ:       "In the number 4,125, what is the value of the digit 5?",
+				firstExp:     "5",
+				missedQ:      "In the number 1,297, what is the value of the digit 9?",
+				missedExp:    "90",
+				missedAns:    "9",
+				pendingQ:     "In the number 6,853, what is the value of the digit 6?",
+				pendingExp:   "6000",
+				wantRecovery: "place_thousands_tens",
+			},
+			{
+				name:         "kp1_matching_pending_control_clears",
+				kp:           1,
+				firstQ:       "In the number 4,125, what is the value of the digit 5?",
+				firstExp:     "5",
+				missedQ:      "In the number 1,297, what is the value of the digit 9?",
+				missedExp:    "90",
+				missedAns:    "9",
+				pendingQ:     "In the number 6,842, what is the value of the digit 4?",
+				pendingExp:   "40",
+				wantRecovery: "",
+			},
+		} {
+			whoB := decisionLearner(t, hPV3, "arith.place.thousands")
+			sessB, err := hPV3.db.CreateSession(whoB.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Prior streak-1 practice success.
+			if _, err := hPV3.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessB.ID, StudentID: whoB.ID, ConceptID: "arith.place.thousands", Source: "practice",
+				Question: tc.firstQ, Answer: tc.firstExp, Expected: tc.firstExp, Correct: true, Timestamp: time.Now().UTC().Add(-4 * time.Minute),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			// Intervening Review miss while pendingQ is saved in Learn.
+			if _, err := hPV3.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessB.ID, StudentID: whoB.ID, ConceptID: "arith.place.thousands", Source: "review",
+				Question: tc.missedQ, Answer: tc.missedAns, Expected: tc.missedExp, Correct: false, Timestamp: time.Now().UTC().Add(-2 * time.Minute),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			hPV3.app.eng.SetStudyAnchorBatch(whoB.ID, "arith.place.thousands", map[string]engine.Anchor{
+				tc.pendingQ: {Answer: tc.pendingExp, Explanation: "Checked.", Difficulty: &d},
+			})
+			subBody, _ := json.Marshal(map[string]any{
+				"concept_id": "arith.place.thousands", "question": tc.pendingQ, "answer": tc.pendingExp,
+				"elapsed": 4, "submission_id": "pv03-d2-" + tc.name,
+			})
+			subRaw := familyRequest(t, hPV3, whoB, http.MethodPost, "/api/study/answer", string(subBody), http.StatusOK)
+			var subResp struct {
+				Correct               bool   `json:"correct"`
+				PracticeRecoveryFocus string `json:"practice_recovery_focus"`
+			}
+			if err := json.Unmarshal([]byte(subRaw), &subResp); err != nil {
+				t.Fatalf("PV-03 %s decode answer: %v", tc.name, err)
+			}
+			if !subResp.Correct || subResp.PracticeRecoveryFocus != tc.wantRecovery {
+				t.Fatalf("PV-03 %s got correct=%v recovery=%q, want true / %q (raw=%s)", tc.name, subResp.Correct, subResp.PracticeRecoveryFocus, tc.wantRecovery, subRaw)
+			}
+			// Idempotent replay must preserve the exact same recovery focus.
+			replayRaw := familyRequest(t, hPV3, whoB, http.MethodPost, "/api/study/answer", string(subBody), http.StatusOK)
+			var replayResp struct {
+				PracticeRecoveryFocus string `json:"practice_recovery_focus"`
+			}
+			if err := json.Unmarshal([]byte(replayRaw), &replayResp); err != nil || replayResp.PracticeRecoveryFocus != tc.wantRecovery {
+				t.Fatalf("PV-03 %s replay recovery=%q, want %q", tc.name, replayResp.PracticeRecoveryFocus, tc.wantRecovery)
+			}
+			if tc.wantRecovery != "" {
+				// Fetching the requested recovery role must exclude the missed Review stem and match the role.
+				recQ := decisionPractice(t, hPV3, whoB, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=%d&focus=%s&seed=311", tc.kp, tc.wantRecovery))[0]
+				recExp := anchorAnswerFor(t, hPV3, whoB.ID, "arith.place.thousands", recQ)
+				if generator.QuestionStem(recQ) == generator.QuestionStem(tc.missedQ) {
+					t.Fatalf("PV-03 %s recovery fetch repeated missed Review stem: %q", tc.name, recQ)
+				}
+				// Answering that fresh recovery item right clears practice_recovery_focus.
+				finBody, _ := json.Marshal(map[string]any{
+					"concept_id": "arith.place.thousands", "question": recQ, "answer": recExp,
+					"elapsed": 4, "submission_id": "pv03-d2-fin-" + tc.name,
+				})
+				finRaw := familyRequest(t, hPV3, whoB, http.MethodPost, "/api/study/answer", string(finBody), http.StatusOK)
+				var finResp struct {
+					Correct               bool   `json:"correct"`
+					PracticeRecoveryFocus string `json:"practice_recovery_focus"`
+				}
+				if err := json.Unmarshal([]byte(finRaw), &finResp); err != nil || !finResp.Correct || finResp.PracticeRecoveryFocus != "" {
+					t.Fatalf("PV-03 %s final recovery did not clear: %+v", tc.name, finResp)
+				}
+			}
+		}
+
+		// E. Flag-off parity: with Grade 4 disabled, assessment history does not force KP 2 ratio recovery.
+		hOff3, _ := durableFixture(t, true)
+		hOff3.app.grade4 = false
+		whoOff3 := decisionLearner(t, hOff3, "arith.place.thousands")
+		sessOff3, err := hOff3.db.CreateSession(whoOff3.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hOff3.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessOff3.ID, StudentID: whoOff3.ID, ConceptID: "arith.place.thousands", Source: "review",
+			Question: q6268, Answer: "10", Expected: "100", Correct: false, Timestamp: time.Now().UTC().Add(-2 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		sawNon100Off := false
+		for seed := 501; seed <= 515; seed++ {
+			q := decisionPractice(t, hOff3, whoOff3, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=2&seed=%d", seed))[0]
+			if !isRatioDist(q, anchorAnswerFor(t, hOff3, whoOff3.ID, "arith.place.thousands", q), 100) {
+				sawNon100Off = true
+				break
+			}
+		}
+		if !sawNon100Off {
+			t.Fatal("PV-03 leaked Grade 4 KP 2 ratio recovery into flag-off practice")
+		}
+	})
+
 	// 2. Division concept KP 1 (sharing) and KP 2 (grouping): pair unit and
 	// calculation in both orders, vary quotient after miss or hit, keep choice
 	// letters varied.
@@ -1591,7 +2076,7 @@ func TestGrade4PracticeDecisionRecoverySentinel(t *testing.T) {
 	t.Run("trade-count", checkTradeContrast)
 	t.Run("short-round-coverage", checkShortRoundCoverage)
 	cases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
-	if len(cases) != 73 || len(g4Decisions) != len(cases) {
+	if len(cases) != 77 || len(g4Decisions) != len(cases) {
 		t.Fatalf("decision coverage: %d cases for %d active roles", len(cases), len(g4Decisions))
 	}
 	seen := make(map[string]bool)

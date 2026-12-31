@@ -1340,16 +1340,42 @@ def short_round_contrast_and_reload(browser, base, db, wire):
                 require(gm is not None and (int(gm.group(1)), int(gm.group(2))) != q1_pair,
                         f"live grouping numeric repeated excluded Section 1 fact {q1_pair}: {q['question']}")
 
-        # 3. Place value to thousands assessment-to-practice handoff (PV-01):
-        # a missed tens-digit quiz item opens Learn (with no injected focus) on
-        # a fresh different tens-digit number, survives reload, then contrasts
-        # with thousands on place_contrast and advances to Section 2.
+        # 3. Place value to thousands assessment-to-practice handoff (PV-01 & PV-03):
+        # a missed tens-digit quiz item (KP 1) and missed 2-place ratio review item
+        # (KP 2, 6,268) each open their own section (with no injected focus) on a
+        # fresh matching task, survive reload, exercise an in-lesson KP 2 miss ->
+        # exact ratio-100 retry across reload -> non-100 contrast -> Lesson complete.
+        def ratio_from_question(q_text):
+            m_same = re.search(r"Compare the two (\d)s in ([\d,]+)\. How many times", q_text)
+            if m_same:
+                d, digits = m_same.group(1), m_same.group(2).replace(",", "")
+                pos = [i for i, ch in enumerate(digits) if ch == d]
+                require(len(pos) == 2, f"unexpected repeated digit prompt: {q_text}")
+                return 10 ** (pos[1] - pos[0])
+            m_pair = re.search(r"Compare the digit (\d) in ([\d,]+) and in ([\d,]+)\. How many times", q_text)
+            if m_pair:
+                d = m_pair.group(1)
+                a_digs, b_digs = m_pair.group(2).replace(",", ""), m_pair.group(3).replace(",", "")
+                p1 = len(a_digs) - 1 - a_digs.index(d)
+                p2 = len(b_digs) - 1 - b_digs.index(d)
+                require(p1 > p2, f"unexpected pair prompt: {q_text}")
+                return 10 ** (p1 - p2)
+            return None
+
         pv_cid = "arith.place.thousands"
         pv_missed_q = "In the number 1,297, what is the value of the digit 9?"
+        pv_missed_ratio = "Compare the two 6s in 6,268. How many times as great is the value of the 6 on the left as the value of the 6 on the right? (enter a number)"
+        pv_ts_rev = (dt.datetime.now().astimezone() - dt.timedelta(minutes=3)).isoformat(timespec="seconds")
         pv_ts = (dt.datetime.now().astimezone() - dt.timedelta(minutes=2)).isoformat(timespec="seconds")
         with closing(sqlite3.connect(db)) as c, c:
             row = c.execute("select session_id from attempts where student_id=? limit 1", (uid,)).fetchone()
-            require(row is not None, "missing prior session for PV-01 quiz attempt")
+            require(row is not None, "missing prior session for PV-01/PV-03 attempts")
+            c.execute("""INSERT INTO attempts
+                (session_id, student_id, concept_id, answer, expected,
+                 correct, elapsed_seconds, timestamp, question, source, explanation, difficulty)
+                VALUES (?, ?, ?, '10', '100', 0, 5, ?, ?, 'review',
+                 'In 6,268, 6,000 / 60 = 100 times as great.', 0.4)""",
+                (row[0], uid, pv_cid, pv_ts_rev, pv_missed_ratio))
             c.execute("""INSERT INTO attempts
                 (session_id, student_id, concept_id, answer, expected,
                  correct, elapsed_seconds, timestamp, question, source, explanation, difficulty)
@@ -1391,7 +1417,79 @@ def short_round_contrast_and_reload(browser, base, db, wire):
         with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{pv_cid}/practice" and
                                   parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["2"]) as got_pv_s2:
             page.get_by_role("button", name="Check", exact=True).click()
-        require(got_pv_s2.value.status == 200, "PV-01 section 2 request refused")
+        require(got_pv_s2.value.status == 200, "PV-03 section 2 request refused")
+        require("focus" not in parse_qs(urlsplit(got_pv_s2.value.url).query),
+                f"PV-03 section 2 opener unexpectedly injected focus: {got_pv_s2.value.url}")
+        pv2_first = got_pv_s2.value.json()["questions"][0]["question"]
+        require(pv2_first != pv_missed_ratio and ratio_from_question(pv2_first) == 100,
+                f"PV-03 section 2 opener did not serve fresh 2-place comparison: {pv2_first}")
+        expect(page.get_by_text(pv2_first, exact=True).first).to_be_visible()
+        # Miss the ratio-100 opener with 10 -> exact place_thousands_ratio_100 retry survives reload.
+        page.get_by_role("textbox", name="Your answer", exact=True).fill("10")
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{pv_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["2"] and
+                                  parse_qs(urlsplit(r.url).query).get("focus") == ["place_thousands_ratio_100"]) as got_pv2_retry:
+            page.get_by_role("button", name="Check", exact=True).click()
+        require(got_pv2_retry.value.status == 200, "PV-03 ratio-100 retry refused")
+        pv2_retry = got_pv2_retry.value.json()["questions"][0]["question"]
+        require(pv2_retry not in (pv_missed_ratio, pv2_first) and ratio_from_question(pv2_retry) == 100,
+                f"PV-03 ratio-100 retry did not serve a fresh 2-place comparison: {pv2_retry}")
+        deadline = time.monotonic() + 5
+        while True:
+            st = wire(STATE + "?concept=" + pv_cid, token).get("state") or {}
+            if st.get("retry_focus") == "place_thousands_ratio_100" and (st.get("pending_question") or {}).get("question") == pv2_retry:
+                break
+            require(time.monotonic() < deadline, "PV-03 ratio-100 retry did not reach durable storage")
+            page.wait_for_timeout(100)
+        page.reload()
+        expect(page.get_by_text(pv2_retry, exact=True).first).to_be_visible()
+        page.get_by_role("textbox", name="Your answer", exact=True).fill("100")
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{pv_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["2"] and
+                                  parse_qs(urlsplit(r.url).query).get("focus") == ["place_contrast"]) as got_pv2_contrast:
+            page.get_by_role("button", name="Check", exact=True).click()
+        require(got_pv2_contrast.value.status == 200, "PV-03 place_contrast request refused")
+        pv2_contrast = got_pv2_contrast.value.json()["questions"][0]["question"]
+        pv2_contrast_ans = ratio_from_question(pv2_contrast)
+        require(pv2_contrast_ans in (10, 1000),
+                f"PV-03 place_contrast did not serve a non-100 ratio comparison: {pv2_contrast}")
+        expect(page.get_by_text(pv2_contrast, exact=True).first).to_be_visible()
+        # Cross-tab / streak-1 boundary: while pv2_contrast is pending at streak 1,
+        # record an intervening Review miss on the OTHER ratio distance; answering
+        # pv2_contrast right must hold completion and serve that missed distance first.
+        if pv2_contrast_ans == 10:
+            s1_role, s1_want, s1_missed_q, s1_wrong, s1_exp = (
+                "place_thousands_ratio_1000", 1000,
+                "Compare the two 8s in 8,328. How many times as great is the value of the 8 on the left as the value of the 8 on the right? (enter a number)",
+                "10", "1000",
+            )
+        else:
+            s1_role, s1_want, s1_missed_q, s1_wrong, s1_exp = (
+                "place_thousands_ratio_10", 10,
+                "Compare the two 8s in 4,881. How many times as great is the value of the 8 on the left as the value of the 8 on the right? (enter a number)",
+                "100", "10",
+            )
+        s1_ts = (dt.datetime.now().astimezone() - dt.timedelta(seconds=1)).isoformat(timespec="seconds")
+        with closing(sqlite3.connect(db)) as c, c:
+            row = c.execute("select session_id from attempts where student_id=? limit 1", (uid,)).fetchone()
+            c.execute("""INSERT INTO attempts
+                (session_id, student_id, concept_id, answer, expected,
+                 correct, elapsed_seconds, timestamp, question, source, explanation, difficulty)
+                VALUES (?, ?, ?, ?, ?, 0, 5, ?, ?, 'review', 'Compare the places.', 0.4)""",
+                (row[0], uid, pv_cid, s1_wrong, s1_exp, s1_ts, s1_missed_q))
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(str(pv2_contrast_ans))
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{pv_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["2"] and
+                                  parse_qs(urlsplit(r.url).query).get("focus") == [s1_role]) as got_pv2_hold:
+            page.get_by_role("button", name="Check", exact=True).click()
+        require(got_pv2_hold.value.status == 200, "PV-03 streak-1 recovery request refused")
+        pv2_hold_q = got_pv2_hold.value.json()["questions"][0]["question"]
+        require(pv2_hold_q != s1_missed_q and ratio_from_question(pv2_hold_q) == s1_want,
+                f"PV-03 streak-1 hold did not serve fresh {s1_role}: {pv2_hold_q}")
+        expect(page.get_by_text(pv2_hold_q, exact=True).first).to_be_visible()
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(str(s1_want))
+        page.get_by_role("button", name="Check", exact=True).click()
+        expect(page.get_by_role("region", name="Lesson complete")).to_be_visible()
 
     with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
         place_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
@@ -1406,8 +1504,8 @@ def short_round_contrast_and_reload(browser, base, db, wire):
                 f"unexpected division rows: {div_rows}")
         require(div_rows[2][0] == q3_ans and any(r[0].endswith(" rows of lights") and r[1] == 1 for r in div_rows[3:]),
                 f"full-phrase division answers were not saved as correct practice rows: {div_rows}")
-        require(pv_rows == [(0, "quiz"), (1, "practice"), (1, "practice")],
-                f"unexpected PV-01 thousands rows: {pv_rows}")
+        require(pv_rows == [(0, "review"), (0, "quiz"), (1, "practice"), (1, "practice"), (0, "practice"), (1, "practice"), (0, "review"), (1, "practice"), (1, "practice")],
+                f"unexpected PV-01/PV-03 thousands rows: {pv_rows}")
 
 
 def run_handoffs(browser, base, db, wire, report, password, folder):

@@ -2393,6 +2393,9 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	focus := ""
 	if requested := r.URL.Query().Get("focus"); s.grade4 && g4DecisionApplies(requested, conceptID, kpOrdinal) {
 		focus = requested
+		if recRole, missedStem := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole == focus && missedStem != "" {
+			excluded[missedStem] = true
+		}
 	} else if s.grade4 && requested == "angle_contrast" {
 		focus = s.anglePracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
 	} else if s.grade4 && requested == "place_contrast" {
@@ -2483,7 +2486,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	assessPlaceRole := ""
-	if s.grade4 && focus == "" && kpOrdinal == 1 {
+	if s.grade4 && focus == "" && (kpOrdinal == 1 || (conceptID == "arith.place.thousands" && kpOrdinal == 2)) {
 		var missedStem string
 		assessPlaceRole, missedStem = s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal)
 		if missedStem != "" {
@@ -3013,10 +3016,31 @@ func isAssessmentAttemptSource(source string) bool {
 	}
 }
 
-// g4PlaceRoleFromAttempt maps a stored KP 1 place-value prompt back to its
-// exact place role so an unresolved assessment miss carries into practice.
+// g4PlaceRoleFromAttempt maps a stored place-value prompt back to its exact
+// role (KP 1 digit places or arith.place.thousands KP 2 ratio distances) so an
+// unresolved assessment miss carries into practice.
 func g4PlaceRoleFromAttempt(concept, question, expected string) string {
 	stem := strings.ToLower(generator.QuestionStem(question))
+	if concept == "arith.place.thousands" {
+		if strings.Contains(stem, "how many times") {
+			val, err := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
+			if err != nil {
+				return ""
+			}
+			switch val {
+			case 10:
+				return "place_thousands_ratio_10"
+			case 100:
+				return "place_thousands_ratio_100"
+			case 1000:
+				return "place_thousands_ratio_1000"
+			}
+			return ""
+		}
+		if strings.Contains(stem, "what is the value of a digit") && strings.Contains(stem, "10 times as great") {
+			return "place_thousands_ten_times_val"
+		}
+	}
 	if !strings.Contains(stem, "what is the value of the digit") {
 		return ""
 	}
@@ -3087,16 +3111,16 @@ func sortAttemptsChronological(rows []storage.AttemptEntry) {
 	})
 }
 
-// placeAssessmentRecoveryRole returns the exact KP 1 place role and missed
-// question stem when a recent assessment attempt on a place-value topic was
-// a KP 1 miss not yet answered right on that same place in later practice or
-// assessment.
+// placeAssessmentRecoveryRole returns the exact place-value role and missed
+// question stem when a recent assessment attempt on the same section was a miss
+// not yet answered right on that same role in later practice or assessment.
 func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string, string) {
-	if id == "" || kp != 1 {
+	if id == "" {
 		return "", ""
 	}
-	switch concept {
-	case "arith.place.tens", "arith.place.hundreds", "arith.place.thousands", "arith.place.millions":
+	switch {
+	case kp == 1 && (concept == "arith.place.tens" || concept == "arith.place.hundreds" || concept == "arith.place.thousands" || concept == "arith.place.millions"):
+	case kp == 2 && concept == "arith.place.thousands":
 	default:
 		return "", ""
 	}
@@ -3109,17 +3133,19 @@ func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string
 	solvedRoles := make(map[string]bool)
 	// Walk newest-first in true chronological order so mixed UTC/local RFC3339
 	// timestamps compare accurately and only a later correct answer on the same
-	// place resolves an earlier miss on that place.
+	// role resolves an earlier miss on that role.
 	for i := len(rows) - 1; i >= 0; i-- {
 		row := rows[i]
 		if row.Timestamp.After(now) {
 			continue
 		}
+		role := g4PlaceRoleFromAttempt(concept, row.Question, row.Expected)
+		if role != "" && !g4DecisionApplies(role, concept, kp) {
+			role = ""
+		}
 		if row.Source == "practice" {
-			if row.Correct {
-				if role := g4PlaceRoleFromAttempt(concept, row.Question, row.Expected); role != "" {
-					solvedRoles[role] = true
-				}
+			if row.Correct && role != "" {
+				solvedRoles[role] = true
 			}
 			continue
 		}
@@ -3127,7 +3153,6 @@ func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string
 			if now.Sub(row.Timestamp) > placeAssessmentRecoveryWindow {
 				break
 			}
-			role := g4PlaceRoleFromAttempt(concept, row.Question, row.Expected)
 			if row.Correct {
 				if role != "" {
 					solvedRoles[role] = true
@@ -3142,16 +3167,59 @@ func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string
 	return "", ""
 }
 
-// placePracticeFollowUp contrasts the topic's named place with another place
-// on the second graded question of KP 1 so a two-success round cannot finish
-// without testing the named place, while preserving any unresolved KP 1
-// assessment miss after a saved unrelated prompt.
+// placePracticeFollowUp contrasts the topic's named place on KP 1 or a
+// different ratio distance on arith.place.thousands KP 2, while preserving any
+// unresolved assessment miss after a saved unrelated prompt.
 func (s *Server) placePracticeFollowUp(id, concept string, kp int) (string, string) {
-	if id == "" || kp != 1 {
+	if id == "" || (kp != 1 && !(concept == "arith.place.thousands" && kp == 2)) {
 		return "", ""
 	}
 	if role, missedStem := s.placeAssessmentRecoveryRole(id, concept, kp); role != "" {
 		return role, missedStem
+	}
+	if concept == "arith.place.thousands" && kp == 2 {
+		rows, err := s.repo.GetRecentAttemptsForConcept(id, concept, 20)
+		if err != nil || len(rows) == 0 {
+			return "", ""
+		}
+		sortAttemptsChronological(rows)
+		now := time.Now()
+		latestIdx := -1
+		for i := len(rows) - 1; i >= 0; i-- {
+			if !rows[i].Timestamp.After(now) {
+				latestIdx = i
+				break
+			}
+		}
+		if latestIdx < 0 {
+			return "", ""
+		}
+		latest := rows[latestIdx]
+		if !latest.Correct || latest.Source != "practice" {
+			return "", ""
+		}
+		switch g4PlaceRoleFromAttempt(concept, latest.Question, latest.Expected) {
+		case "place_thousands_ratio_10":
+			return "place_thousands_ratio_multi", ""
+		case "place_thousands_ratio_100":
+			return "place_thousands_ratio_not_100", ""
+		case "place_thousands_ratio_1000":
+			return "place_thousands_ratio_not_1000", ""
+		case "place_thousands_ten_times_val":
+			exp := strings.ReplaceAll(strings.TrimSpace(latest.Expected), ",", "")
+			switch exp {
+			case "10":
+				return "place_thousands_ratio_multi", ""
+			case "100":
+				return "place_thousands_ratio_not_100", ""
+			case "1000":
+				return "place_thousands_ratio_not_1000", ""
+			default:
+				return "place_thousands_ratio_any", ""
+			}
+		default:
+			return "", ""
+		}
 	}
 	var namedRole, otherRole, namedWord string
 	var namedUnit int
@@ -3380,6 +3448,18 @@ func g4MatchesRetryFocus(focus string, p generator.Problem) bool {
 		return p.Facts["label"] != "" && p.Facts["label"] != "hundreds"
 	case "place_thousands_other":
 		return p.Facts["label"] != "" && p.Facts["label"] != "thousands"
+	case "place_thousands_ratio_multi":
+		r := g4PracticeDecision("arith.place.thousands", 2, p)
+		return r == "place_thousands_ratio_100" || r == "place_thousands_ratio_1000"
+	case "place_thousands_ratio_not_100":
+		r := g4PracticeDecision("arith.place.thousands", 2, p)
+		return r == "place_thousands_ratio_10" || r == "place_thousands_ratio_1000"
+	case "place_thousands_ratio_not_1000":
+		r := g4PracticeDecision("arith.place.thousands", 2, p)
+		return r == "place_thousands_ratio_10" || r == "place_thousands_ratio_100"
+	case "place_thousands_ratio_any":
+		r := g4PracticeDecision("arith.place.thousands", 2, p)
+		return r == "place_thousands_ratio_10" || r == "place_thousands_ratio_100" || r == "place_thousands_ratio_1000"
 	case "place_millions_other":
 		return p.Facts["label"] != "" && p.Facts["label"] != "millions"
 	case "same_numerator":
@@ -4906,6 +4986,21 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	studyRecoveryFocus := func(correct, ungraded bool, practiceFocus, expectedAnswer string) string {
+		if !s.grade4 || studentID == "" || !correct || ungraded {
+			return ""
+		}
+		answeredRole := practiceFocus
+		if answeredRole == "" {
+			answeredRole = g4PlaceRoleFromAttempt(req.ConceptID, req.Question, expectedAnswer)
+		}
+		if sec, ok := g4Decisions[answeredRole]; ok && sec.concept == req.ConceptID {
+			if pendingRole, _ := s.placeAssessmentRecoveryRole(studentID, req.ConceptID, sec.kp); pendingRole != "" {
+				return pendingRole
+			}
+		}
+		return ""
+	}
 	if res.ResponseJSON != "" {
 		if s.grade4 && studentID != "" && !res.Replayed && res.AttemptRowID > 0 {
 			afterStatus, afterDue := beforeStatus, beforeDue
@@ -4924,11 +5019,21 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 				res.Correct, res.Ungraded, isStudyRetry, fbIncluded, helpStatus, intervention, nil,
 			)
 		}
-		if len(blockedPrereqIDs) > 0 {
-			payload := make(map[string]interface{})
-			if json.Unmarshal([]byte(res.ResponseJSON), &payload) == nil && len(payload) > 0 {
-				payload["blocked_prerequisites"] = blockedPrereqIDs
-				payload["blocked_prerequisite_details"] = blockedPrereqDetails
+		payload := make(map[string]interface{})
+		if json.Unmarshal([]byte(res.ResponseJSON), &payload) == nil && len(payload) > 0 {
+			correctVal, _ := payload["correct"].(bool)
+			ungradedVal, _ := payload["ungraded"].(bool)
+			pfVal, _ := payload["practice_focus"].(string)
+			expVal, _ := payload["expected_answer"].(string)
+			recFocus := studyRecoveryFocus(correctVal, ungradedVal, pfVal, expVal)
+			if len(blockedPrereqIDs) > 0 || recFocus != "" {
+				if len(blockedPrereqIDs) > 0 {
+					payload["blocked_prerequisites"] = blockedPrereqIDs
+					payload["blocked_prerequisite_details"] = blockedPrereqDetails
+				}
+				if recFocus != "" {
+					payload["practice_recovery_focus"] = recFocus
+				}
 				writeJSON(w, payload)
 				return
 			}
@@ -4978,6 +5083,9 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.grade4 && res.PracticeFocus != "" {
 		studyPayload["practice_focus"] = res.PracticeFocus
+	}
+	if recFocus := studyRecoveryFocus(res.Correct, res.Ungraded, res.PracticeFocus, res.ExpectedAnswer); recFocus != "" {
+		studyPayload["practice_recovery_focus"] = recFocus
 	}
 	if len(blockedPrereqIDs) > 0 {
 		studyPayload["blocked_prerequisites"] = blockedPrereqIDs

@@ -25,6 +25,10 @@ var g4Decisions = map[string]g4DecisionSection{
 	"place_thousands_hundreds":         {"arith.place.thousands", 1},
 	"place_thousands_tens":             {"arith.place.thousands", 1},
 	"place_thousands_ones":             {"arith.place.thousands", 1},
+	"place_thousands_ratio_10":         {"arith.place.thousands", 2},
+	"place_thousands_ratio_100":        {"arith.place.thousands", 2},
+	"place_thousands_ratio_1000":       {"arith.place.thousands", 2},
+	"place_thousands_ten_times_val":    {"arith.place.thousands", 2},
 	"place_millions_named":             {"arith.place.millions", 1},
 	"place_millions_hundred_thousands": {"arith.place.millions", 1},
 	"place_millions_ten_thousands":     {"arith.place.millions", 1},
@@ -131,6 +135,20 @@ func g4PracticeDecision(concept string, kp int, p generator.Problem) string {
 				role = "place_thousands_tens"
 			case "ones":
 				role = "place_thousands_ones"
+			}
+		} else if kp == 2 {
+			switch p.Facts["kind"] {
+			case "pv_ratio_same", "pv_ratio_pair":
+				switch p.Facts["place_unit"] {
+				case "10":
+					role = "place_thousands_ratio_10"
+				case "100":
+					role = "place_thousands_ratio_100"
+				case "1000":
+					role = "place_thousands_ratio_1000"
+				}
+			case "pv_ten_times_val":
+				role = "place_thousands_ten_times_val"
 			}
 		}
 	case "arith.place.millions":
