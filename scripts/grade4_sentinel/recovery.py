@@ -1541,6 +1541,12 @@ def short_round_contrast_and_reload(browser, base, db, wire):
             page.get_by_role("button", name="Check", exact=True).click()
         require(got_ov_s2.value.status == 200, "PV-04 section 2 advance refused")
 
+        # 5. Two-miss upper-table recovery (R1): two disclosed assessment misses
+        # must not clear each other; saved pending prompt + draft survive reload,
+        # both disclosed answers score once while holding recovery and a fresh
+        # upper-table product completes the round cleanly.
+        _verify_two_miss_tables_recovery(page, base, db, wire, token, uid)
+
     with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
         place_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
                                (uid, place_cid)).fetchall()
@@ -1550,6 +1556,8 @@ def short_round_contrast_and_reload(browser, base, db, wire):
                             (uid, pv_cid)).fetchall()
         tens_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
                               (uid, tens_cid)).fetchall()
+        tables_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
+                                (uid, "arith.mult.tables")).fetchall()
         require(place_rows == [(0, "practice"), (1, "practice"), (1, "practice")],
                 f"unexpected place hundreds rows: {place_rows}")
         require([(r[1], r[2]) for r in div_rows] == [(0, "practice"), (1, "practice"), (1, "practice"), (1, "practice"), (1, "practice")],
@@ -1560,6 +1568,99 @@ def short_round_contrast_and_reload(browser, base, db, wire):
                 f"unexpected PV-01/PV-03 thousands rows: {pv_rows}")
         require(tens_rows == [(0, "review"), (1, "practice"), (1, "practice")],
                 f"unexpected PV-04 tens rows: {tens_rows}")
+        require(tables_rows == [(0, "quiz"), (0, "review"), (1, "practice"), (1, "practice"), (1, "practice")],
+                f"unexpected R1 two-miss tables rows: {tables_rows}")
+
+
+def _verify_two_miss_tables_recovery(page, base, db, wire, token, uid):
+    """Verify two disclosed upper-table misses cannot clear each other in live Edge."""
+    from playwright.sync_api import expect
+
+    cid = "arith.mult.tables"
+    mul_re = re.compile(r"(\d+)\s*(?:\\times|×|x)\s*(\d+)")
+
+    def parse_pair(q_text):
+        m = mul_re.search(q_text)
+        require(m is not None, f"R1 tables prompt missing factors: {q_text}")
+        a, b = int(m.group(1)), int(m.group(2))
+        return (min(a, b), max(a, b)), a * b
+
+    picked = {}
+    for _ in range(6):
+        batch = wire(f"lessons/{cid}/practice?kp_ordinal=1&count=12&focus=mult_tables_upper", token)["questions"]
+        for item in batch:
+            pair, prod = parse_pair(item["question"])
+            if pair[0] >= 6 and pair[1] >= 7 and pair not in picked:
+                picked[pair] = (item, prod)
+            if len(picked) >= 2:
+                break
+        if len(picked) >= 2:
+            break
+    require(len(picked) >= 2, "R1 upper-tables pair setup did not reach two distinct facts")
+    (pair_a, (item_a, prod_a)), (pair_b, (item_b, prod_b)) = list(picked.items())[:2]
+    exposed_pairs = {pair_a, pair_b}
+
+    ts1 = (dt.datetime.now().astimezone() - dt.timedelta(minutes=3)).isoformat(timespec="seconds")
+    ts2 = (dt.datetime.now().astimezone() - dt.timedelta(minutes=2)).isoformat(timespec="seconds")
+    with closing(sqlite3.connect(db)) as c, c:
+        row = c.execute("select session_id from attempts where student_id=? limit 1", (uid,)).fetchone()
+        require(row is not None, "missing prior session for R1 tables attempts")
+        for ts, src, q_text, exp in ((ts1, "quiz", item_a["question"], str(prod_a)),
+                                     (ts2, "review", item_b["question"], str(prod_b))):
+            c.execute("""INSERT INTO attempts
+                (session_id, student_id, concept_id, answer, expected,
+                 correct, elapsed_seconds, timestamp, question, source, explanation, difficulty)
+                VALUES (?, ?, ?, '50', ?, 0, 5, ?, ?, ?, 'Check the product.', 0.5)""",
+                (row[0], uid, cid, exp, ts, q_text, src))
+
+    seq = wire(STATE, token).get("client_seq", 0) + 1
+    wire(STATE, token, dict(client_seq=seq, concept_id=cid, kp_index=0, consecutive=0,
+                            answered=0, correct=0, draft="5", pending_question=item_a))
+    page.goto(base + "/learn?concept=" + cid)
+    inp = page.get_by_role("textbox", name="Your answer", exact=True)
+    expect(inp).to_have_value("5")
+    page.reload()
+    expect(inp).to_have_value("5")
+
+    inp.fill(str(prod_a))
+    with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{cid}/practice" and
+                              parse_qs(urlsplit(r.url).query).get("focus") == ["mult_tables_upper"]) as got_after_a:
+        page.get_by_role("button", name="Check", exact=True).click()
+    require(got_after_a.value.status == 200, "R1 first correction recovery fetch refused")
+    next_a_q = got_after_a.value.json()["questions"][0]["question"]
+    next_a_pair, _ = parse_pair(next_a_q)
+    require(next_a_pair[0] >= 6 and next_a_pair[1] >= 7 and next_a_pair not in exposed_pairs,
+            f"R1 first recovery draw repeated exposed pair {next_a_pair}")
+    deadline = time.monotonic() + 5
+    while True:
+        st = wire(STATE + "?concept=" + cid, token).get("state") or {}
+        if (st.get("pending_question") or {}).get("question") == next_a_q:
+            break
+        require(time.monotonic() < deadline, "R1 first recovery draw did not settle in durable storage")
+        page.wait_for_timeout(100)
+
+    # Load the second disclosed fact at streak 1 and answer it right: must STILL
+    # hold recovery and draw a fresh upper-table fact instead of completing 2/2.
+    seq = wire(STATE, token).get("client_seq", 0) + 1
+    wire(STATE, token, dict(client_seq=seq, concept_id=cid, kp_index=0, consecutive=1,
+                            answered=1, correct=1, draft="", pending_question=item_b))
+    page.reload()
+    inp = page.get_by_role("textbox", name="Your answer", exact=True)
+    inp.fill(str(prod_b))
+    with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{cid}/practice" and
+                              parse_qs(urlsplit(r.url).query).get("focus") == ["mult_tables_upper"]) as got_after_b:
+        page.get_by_role("button", name="Check", exact=True).click()
+    require(got_after_b.value.status == 200, "R1 second correction recovery fetch refused")
+    fresh_q = got_after_b.value.json()["questions"][0]["question"]
+    fresh_pair, fresh_prod = parse_pair(fresh_q)
+    require(fresh_pair[0] >= 6 and fresh_pair[1] >= 7 and fresh_pair not in exposed_pairs,
+            f"R1 second recovery draw repeated exposed pair {fresh_pair}: {fresh_q}")
+    expect(page.get_by_role("textbox", name="Your answer", exact=True)).to_have_value("")
+    expect(page.get_by_role("region", name="Lesson complete")).not_to_be_visible()
+
+    page.get_by_role("textbox", name="Your answer", exact=True).fill(str(fresh_prod))
+    page.get_by_role("button", name="Check", exact=True).click()
+    expect(page.get_by_role("region", name="Lesson complete")).to_be_visible()
 
 
 def run_handoffs(browser, base, db, wire, report, password, folder):

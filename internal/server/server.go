@@ -2398,47 +2398,46 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	focus := ""
+	excludeStems := func(stems []string) {
+		for _, stem := range stems {
+			if stem != "" {
+				excluded[stem] = true
+			}
+		}
+	}
 	if requested := r.URL.Query().Get("focus"); s.grade4 && g4DecisionApplies(requested, conceptID, kpOrdinal) {
 		focus = requested
-		if recRole, missedStem := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole == focus && missedStem != "" {
-			excluded[missedStem] = true
+		if recRole, missedStems := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole == focus {
+			excludeStems(missedStems)
 		}
 	} else if s.grade4 && requested == "angle_contrast" {
-		var missedStem string
-		if recRole, mStem := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole != "" {
-			focus, missedStem = recRole, mStem
+		var missedStems []string
+		if recRole, mStems := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole != "" {
+			focus, missedStems = recRole, mStems
 		} else {
 			focus = s.anglePracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
 		}
-		if missedStem != "" {
-			excluded[missedStem] = true
-		}
+		excludeStems(missedStems)
 	} else if s.grade4 && requested == "place_contrast" {
-		var missedStem string
-		focus, missedStem = s.placePracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
-		if missedStem != "" {
-			excluded[missedStem] = true
-		}
+		var missedStems []string
+		focus, missedStems = s.placePracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
+		excludeStems(missedStems)
 	} else if s.grade4 && requested == "div_contrast" {
-		var missedStem string
-		if recRole, mStem := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole != "" {
-			focus, missedStem = recRole, mStem
+		var missedStems []string
+		if recRole, mStems := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole != "" {
+			focus, missedStems = recRole, mStems
 		} else {
 			focus = s.divPracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
 		}
-		if missedStem != "" {
-			excluded[missedStem] = true
-		}
+		excludeStems(missedStems)
 	} else if s.grade4 && requested == "regroup_contrast" {
-		var missedStem string
-		if recRole, mStem := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole != "" {
-			focus, missedStem = recRole, mStem
+		var missedStems []string
+		if recRole, mStems := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole != "" {
+			focus, missedStems = recRole, mStems
 		} else {
 			focus = s.regroupPracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
 		}
-		if missedStem != "" {
-			excluded[missedStem] = true
-		}
+		excludeStems(missedStems)
 	} else if s.grade4 && conceptID == "frac.ops.compare" && r.URL.Query().Get("focus") == "same_numerator" {
 		focus = "same_numerator"
 	} else if s.grade4 && conceptID == "arith.round.thousands" && r.URL.Query().Get("focus") == "midpoint_tie" {
@@ -2518,14 +2517,12 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	}
 	assessPlaceRole := ""
 	if s.grade4 && focus == "" {
-		var missedStem string
-		assessPlaceRole, missedStem = s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal)
-		if missedStem != "" {
-			excluded[missedStem] = true
-		}
+		var missedStems []string
+		assessPlaceRole, missedStems = s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal)
+		excludeStems(missedStems)
 	} else if s.grade4 && focus != "" {
-		if recRole, missedStem := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole == focus && missedStem != "" {
-			excluded[missedStem] = true
+		if recRole, missedStems := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole == focus {
+			excludeStems(missedStems)
 		}
 	}
 	// Try DB first (filtered by exclude so retries vary) unless a targeted
@@ -3531,55 +3528,58 @@ func g4AssessmentFreshKey(concept, question string) string {
 	return normalizedPlaceStem(question)
 }
 
-// placeAssessmentRecoveryRole returns the exact decision role and missed
-// question stem when a recent assessment attempt on the same section was a miss
-// not yet answered right on a fresh (different-stem or different-fact) prompt
-// of that same role in later practice or assessment.
-func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string, string) {
+// placeAssessmentRecoveryRole returns the newest unresolved decision role and
+// all exposed assessment stems in its current unresolved recovery episode when
+// one or more recent assessment attempts on the same section were missed and
+// have not yet been cleared by a fresh (different-stem or different-fact)
+// success on that role.
+func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string, []string) {
 	if id == "" || kp <= 0 {
-		return "", ""
+		return "", nil
 	}
 	rows, err := s.repo.GetRecentAttemptsForConcept(id, concept, 20)
 	if err != nil || len(rows) == 0 {
-		return "", ""
+		return "", nil
 	}
 	sortAttemptsChronological(rows)
 	now := time.Now()
-	solvedStems := make(map[string]map[string]bool)
-	recordSolved := func(role, question string) {
+	type roleEpisode struct {
+		keys      map[string]bool
+		stems     []string
+		seenStem  map[string]bool
+		lastOrder int
+	}
+	episodes := make(map[string]*roleEpisode)
+	clearIfFresh := func(role, key string) {
+		ep := episodes[role]
+		if ep == nil || key == "" || ep.keys[key] {
+			return
+		}
+		delete(episodes, role)
+	}
+	handleCorrect := func(role, question string) {
 		if role == "" {
 			return
 		}
-		norm := g4AssessmentFreshKey(concept, question)
-		if norm == "" {
+		key := g4AssessmentFreshKey(concept, question)
+		if key == "" {
 			return
 		}
-		add := func(r string) {
-			if solvedStems[r] == nil {
-				solvedStems[r] = make(map[string]bool)
-			}
-			solvedStems[r][norm] = true
+		// A disclosed correction for role itself cannot clear role or its base role.
+		if ep := episodes[role]; ep != nil && ep.keys[key] {
+			return
 		}
-		add(role)
+		clearIfFresh(role, key)
 		if role == "dec_line_tenths_nonzero" {
-			add("dec_line_tenths")
+			clearIfFresh("dec_line_tenths", key)
 		} else if role == "dec_line_hundredths_nonzero" {
-			add("dec_line_hundredths")
+			clearIfFresh("dec_line_hundredths", key)
 		}
 	}
-	hasFreshSuccess := func(role, missedNorm string) bool {
-		for stem := range solvedStems[role] {
-			if stem != missedNorm {
-				return true
-			}
-		}
-		return false
-	}
-	// Walk newest-first in true chronological order so mixed UTC/local RFC3339
-	// timestamps compare accurately and only a later correct answer on a fresh
-	// prompt of the same role resolves an earlier miss on that role.
-	for i := len(rows) - 1; i >= 0; i-- {
-		row := rows[i]
+	// Walk chronologically so every miss in an active episode accumulates its
+	// exposed key, only a genuinely fresh success against the full active set
+	// clears the episode and any later miss after recovery starts a new episode.
+	for i, row := range rows {
 		if row.Timestamp.After(now) {
 			continue
 		}
@@ -3588,47 +3588,68 @@ func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string
 			role = ""
 		}
 		if row.Source == "practice" {
-			if row.Correct && role != "" {
-				recordSolved(role, row.Question)
+			if row.Correct {
+				handleCorrect(role, row.Question)
 			}
 			continue
 		}
 		if isAssessmentAttemptSource(row.Source) {
-			if now.Sub(row.Timestamp) > placeAssessmentRecoveryWindow {
-				break
-			}
 			if row.Correct {
-				if role != "" {
-					recordSolved(role, row.Question)
-				}
+				handleCorrect(role, row.Question)
+				continue
+			}
+			if now.Sub(row.Timestamp) > placeAssessmentRecoveryWindow {
 				continue
 			}
 			if role == "" || role == "no_trade" || (concept == "arith.mult.tables" && role != "mult_tables_upper") {
 				continue
 			}
-			missedNorm := g4AssessmentFreshKey(concept, row.Question)
-			if !hasFreshSuccess(role, missedNorm) {
-				return role, generator.QuestionStem(row.Question)
+			ep := episodes[role]
+			if ep == nil {
+				ep = &roleEpisode{
+					keys:     make(map[string]bool),
+					seenStem: make(map[string]bool),
+				}
+				episodes[role] = ep
 			}
+			if key := g4AssessmentFreshKey(concept, row.Question); key != "" {
+				ep.keys[key] = true
+			}
+			if stem := generator.QuestionStem(row.Question); stem != "" && !ep.seenStem[stem] {
+				ep.seenStem[stem] = true
+				ep.stems = append(ep.stems, stem)
+			}
+			ep.lastOrder = i
 		}
 	}
-	return "", ""
+	bestRole := ""
+	bestOrder := -1
+	for role, ep := range episodes {
+		if ep.lastOrder > bestOrder {
+			bestRole = role
+			bestOrder = ep.lastOrder
+		}
+	}
+	if bestRole == "" {
+		return "", nil
+	}
+	return bestRole, episodes[bestRole].stems
 }
 
 // placePracticeFollowUp contrasts the topic's named place on KP 1 or a
 // different ratio distance on arith.place.thousands KP 2, while preserving any
 // unresolved assessment miss after a saved unrelated prompt.
-func (s *Server) placePracticeFollowUp(id, concept string, kp int) (string, string) {
+func (s *Server) placePracticeFollowUp(id, concept string, kp int) (string, []string) {
 	if id == "" || (kp != 1 && !(concept == "arith.place.thousands" && kp == 2)) {
-		return "", ""
+		return "", nil
 	}
-	if role, missedStem := s.placeAssessmentRecoveryRole(id, concept, kp); role != "" {
-		return role, missedStem
+	if role, missedStems := s.placeAssessmentRecoveryRole(id, concept, kp); role != "" {
+		return role, missedStems
 	}
 	if concept == "arith.place.thousands" && kp == 2 {
 		rows, err := s.repo.GetRecentAttemptsForConcept(id, concept, 20)
 		if err != nil || len(rows) == 0 {
-			return "", ""
+			return "", nil
 		}
 		sortAttemptsChronological(rows)
 		now := time.Now()
@@ -3640,33 +3661,33 @@ func (s *Server) placePracticeFollowUp(id, concept string, kp int) (string, stri
 			}
 		}
 		if latestIdx < 0 {
-			return "", ""
+			return "", nil
 		}
 		latest := rows[latestIdx]
 		if !latest.Correct || latest.Source != "practice" {
-			return "", ""
+			return "", nil
 		}
 		switch g4PlaceRoleFromAttempt(concept, latest.Question, latest.Expected) {
 		case "place_thousands_ratio_10":
-			return "place_thousands_ratio_multi", ""
+			return "place_thousands_ratio_multi", nil
 		case "place_thousands_ratio_100":
-			return "place_thousands_ratio_not_100", ""
+			return "place_thousands_ratio_not_100", nil
 		case "place_thousands_ratio_1000":
-			return "place_thousands_ratio_not_1000", ""
+			return "place_thousands_ratio_not_1000", nil
 		case "place_thousands_ten_times_val":
 			exp := strings.ReplaceAll(strings.TrimSpace(latest.Expected), ",", "")
 			switch exp {
 			case "10":
-				return "place_thousands_ratio_multi", ""
+				return "place_thousands_ratio_multi", nil
 			case "100":
-				return "place_thousands_ratio_not_100", ""
+				return "place_thousands_ratio_not_100", nil
 			case "1000":
-				return "place_thousands_ratio_not_1000", ""
+				return "place_thousands_ratio_not_1000", nil
 			default:
-				return "place_thousands_ratio_any", ""
+				return "place_thousands_ratio_any", nil
 			}
 		default:
-			return "", ""
+			return "", nil
 		}
 	}
 	var namedRole, otherRole, namedWord string
@@ -3681,11 +3702,11 @@ func (s *Server) placePracticeFollowUp(id, concept string, kp int) (string, stri
 	case "arith.place.millions":
 		namedRole, otherRole, namedWord, namedUnit = "place_millions_named", "place_millions_other", "millions", 1000000
 	default:
-		return "", ""
+		return "", nil
 	}
 	rows, err := s.repo.GetRecentAttemptsForConcept(id, concept, 20)
 	if err != nil || len(rows) == 0 {
-		return "", ""
+		return "", nil
 	}
 	sortAttemptsChronological(rows)
 	now := time.Now()
@@ -3697,11 +3718,11 @@ func (s *Server) placePracticeFollowUp(id, concept string, kp int) (string, stri
 		}
 	}
 	if latestIdx < 0 {
-		return "", ""
+		return "", nil
 	}
 	latest := rows[latestIdx]
 	if !latest.Correct || latest.Source != "practice" {
-		return "", ""
+		return "", nil
 	}
 	q := generator.QuestionStem(latest.Question)
 	askedNamed := false
@@ -3714,9 +3735,9 @@ func (s *Server) placePracticeFollowUp(id, concept string, kp int) (string, stri
 		}
 	}
 	if askedNamed {
-		return otherRole, ""
+		return otherRole, nil
 	}
-	return namedRole, ""
+	return namedRole, nil
 }
 
 // divPracticeFollowUp pairs a unit-meaning prompt with a numeric calculation

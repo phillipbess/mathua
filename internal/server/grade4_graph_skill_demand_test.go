@@ -2166,6 +2166,140 @@ func TestGrade4GraphSkillDemandAndRecoverySentinel(t *testing.T) {
 			if !sawLowerOpener {
 				t.Fatal("6x6 miss control wrongly suppressed lower-tier practice openers")
 			}
+
+			// R1 two-miss recovery: two disclosed upper-table misses (7 x 8 in quiz,
+			// 8 x 9 in review) must not clear each other. Both exposed facts (and
+			// their swapped forms) stay excluded at draw time and hold recovery until
+			// a genuinely fresh upper-table fact succeeds. A different fact with the
+			// same numeric result (6 x 12 = 72) counts as fresh, and a later miss
+			// after a real recovery starts its own independent episode.
+			whoTwo := decisionLearner(t, h, "arith.mult.tables")
+			sessTwo, err := h.db.CreateSession(whoTwo.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, rec := range []storage.AttemptEntry{
+				{
+					SessionID: sessTwo.ID, StudentID: whoTwo.ID, ConceptID: "arith.mult.tables",
+					Question: `\(7 \times 8 = ?\)`, Answer: "50", Expected: "56", Correct: false,
+					Source: "quiz", Timestamp: now.Add(-3 * time.Minute),
+				},
+				{
+					SessionID: sessTwo.ID, StudentID: whoTwo.ID, ConceptID: "arith.mult.tables",
+					Question: `\(8 \times 9 = ?\)`, Answer: "50", Expected: "72", Correct: false,
+					Source: "review", Timestamp: now.Add(-2 * time.Minute),
+				},
+			} {
+				if _, err := h.db.RecordAttempt(rec); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for seed := 301; seed <= 324; seed++ {
+				qs := decisionPractice(t, h, whoTwo, fmt.Sprintf("/api/lessons/arith.mult.tables/practice?count=2&kp_ordinal=1&difficulty=0.5&seed=%d", seed))
+				if len(qs) == 0 {
+					t.Fatalf("two-miss upper-tables seed %d returned empty", seed)
+				}
+				a, b, ok := parseMulFactors(qs[0])
+				if !ok || min(a, b) < 6 || max(a, b) < 7 {
+					t.Fatalf("two-miss upper-tables seed %d returned non-upper opener %q", seed, qs[0])
+				}
+				if (min(a, b) == 7 && max(a, b) == 8) || (min(a, b) == 8 && max(a, b) == 9) {
+					t.Fatalf("two-miss upper-tables seed %d repeated exposed assessment fact %q", seed, qs[0])
+				}
+			}
+			submitFor := func(whoL restartIdentity, cid string, kp int, q, ans, sid string) string {
+				t.Helper()
+				h.app.eng.SetStudyAnchorBatch(whoL.ID, cid, map[string]engine.Anchor{
+					q: {Answer: ans, Explanation: "Check."},
+				})
+				body, _ := json.Marshal(map[string]any{
+					"concept_id": cid, "question": q, "answer": ans,
+					"elapsed": 5.0, "kp_ordinal": kp, "submission_id": sid,
+				})
+				raw := familyRequest(t, h, whoL, http.MethodPost, "/api/study/answer", string(body), http.StatusOK)
+				var resp struct {
+					Correct               bool   `json:"correct"`
+					PracticeRecoveryFocus string `json:"practice_recovery_focus"`
+				}
+				if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+					t.Fatalf("decode study answer: %v (%s)", err, raw)
+				}
+				if !resp.Correct {
+					t.Fatalf("expected %q = %s to score right: %s", q, ans, raw)
+				}
+				return resp.PracticeRecoveryFocus
+			}
+			// Answering both disclosed facts (and a swapped factor) must keep recovery active.
+			for idx, item := range [][2]string{
+				{`\(7 \times 8 = ?\)`, "56"},
+				{`\(8 \times 9 = ?\)`, "72"},
+				{`\(9 \times 8 = ?\)`, "72"},
+			} {
+				if got := submitFor(whoTwo, "arith.mult.tables", 1, item[0], item[1], fmt.Sprintf("ut-two-hold-%d", idx)); got != "mult_tables_upper" {
+					t.Fatalf("two-miss disclosed answer %s cleared recovery prematurely: got %q want mult_tables_upper", item[0], got)
+				}
+			}
+			h = reopen()
+			// Legitimate different upper fact with the same numeric result (6 x 12 = 72) clears cleanly.
+			if got := submitFor(whoTwo, "arith.mult.tables", 1, `\(6 \times 12 = ?\)`, "72", "ut-two-same-result-clear"); got != "" {
+				t.Fatalf("different upper fact 6x12=72 must clear two-miss recovery, got %q", got)
+			}
+			// A later miss after a real recovery starts its own independent episode:
+			// 7 x 8 from the earlier resolved episode is now fresh for a new 8 x 9 miss.
+			if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessTwo.ID, StudentID: whoTwo.ID, ConceptID: "arith.mult.tables",
+				Question: `\(8 \times 9 = ?\)`, Answer: "50", Expected: "72", Correct: false,
+				Source: "review", Timestamp: time.Now().UTC(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if got := submitFor(whoTwo, "arith.mult.tables", 1, `\(8 \times 9 = ?\)`, "72", "ut-new-ep-hold"); got != "mult_tables_upper" {
+				t.Fatalf("new independent 8x9 miss must stay active after repeating 8x9, got %q", got)
+			}
+			if got := submitFor(whoTwo, "arith.mult.tables", 1, `\(7 \times 8 = ?\)`, "56", "ut-new-ep-clear"); got != "" {
+				t.Fatalf("prior resolved fact 7x8 must clear a new independent 8x9 miss, got %q", got)
+			}
+
+			// Non-table shared-decision contrast: two missed tens-place prompts on
+			// arith.place.thousands KP 1 must not clear each other.
+			whoPlace := decisionLearner(t, h, "arith.place.thousands")
+			sessP, err := h.db.CreateSession(whoPlace.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pvQ1 := "In the number 1,297, what is the value of the digit 9?"
+			pvQ2 := "In the number 4,362, what is the value of the digit 6?"
+			for _, rec := range []storage.AttemptEntry{
+				{
+					SessionID: sessP.ID, StudentID: whoPlace.ID, ConceptID: "arith.place.thousands",
+					Question: pvQ1, Answer: "9", Expected: "90", Correct: false,
+					Source: "review", Timestamp: now.Add(-3 * time.Minute),
+				},
+				{
+					SessionID: sessP.ID, StudentID: whoPlace.ID, ConceptID: "arith.place.thousands",
+					Question: pvQ2, Answer: "6", Expected: "60", Correct: false,
+					Source: "review", Timestamp: now.Add(-2 * time.Minute),
+				},
+			} {
+				if _, err := h.db.RecordAttempt(rec); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for seed := 401; seed <= 416; seed++ {
+				qs := decisionPractice(t, h, whoPlace, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=2&kp_ordinal=1&difficulty=0.5&seed=%d", seed))
+				if len(qs) == 0 || qs[0] == pvQ1 || qs[0] == pvQ2 {
+					t.Fatalf("two-miss place thousands seed %d repeated exposed prompt: %v", seed, qs)
+				}
+			}
+			if got := submitFor(whoPlace, "arith.place.thousands", 1, pvQ1, "90", "pv-two-hold-1"); got != "place_thousands_tens" {
+				t.Fatalf("first disclosed tens answer cleared recovery: got %q", got)
+			}
+			if got := submitFor(whoPlace, "arith.place.thousands", 1, pvQ2, "60", "pv-two-hold-2"); got != "place_thousands_tens" {
+				t.Fatalf("second disclosed tens answer cleared recovery: got %q", got)
+			}
+			if got := submitFor(whoPlace, "arith.place.thousands", 1, "In the number 5,148, what is the value of the digit 4?", "40", "pv-two-clear"); got != "" {
+				t.Fatalf("fresh tens answer must clear two-miss place recovery, got %q", got)
+			}
 		})
 	})
 

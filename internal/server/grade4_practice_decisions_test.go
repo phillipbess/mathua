@@ -2344,7 +2344,31 @@ func checkCourseWideAssessmentRecovery(t *testing.T) {
 	})
 
 	// 2. Division meanings, remainder interpretation, Group B decimals/fractions and multi-decision stories.
+	isFreshDivSharingUnitOpener := func(q, excludedCalcKey string) bool {
+		if !strings.Contains(q, "shared equally among") || !strings.Contains(q, "What does ") {
+			return false
+		}
+		key := g4PracticeCalcKey("arith.div.concept", q)
+		return key != "" && key != excludedCalcKey
+	}
 	t.Run("multi_decision_and_group_b", func(t *testing.T) {
+		// Deterministic controls for div_sharing_unit opener matching:
+		// exact ordered pair 48/6 fails, valid sharing contrast 48/8 passes,
+		// wrong meaning (grouping) and numeric-only prompts fail.
+		for _, ctrl := range []struct {
+			label string
+			q     string
+			want  bool
+		}{
+			{"same_48_6_sharing_rejected", "We have 48 lights shared equally among 6 rows. What does 48 ÷ 6 = 8 count?\n\nA) 8 lights per row\n\nB) 8 rows of lights\n\nC) 8 extra lights\n\nD) 8 total lights", false},
+			{"valid_48_8_sharing_accepted", "We have 48 lights shared equally among 8 rows. What does 48 ÷ 8 = 6 count?\n\nA) 6 lights per row\n\nB) 6 rows of lights\n\nC) 6 extra lights\n\nD) 6 total lights", true},
+			{"wrong_48_8_grouping_rejected", "We have 48 lights. We put 8 lights in each row. What does 48 ÷ 8 = 6 count?\n\nA) 6 rows of lights\n\nB) 6 lights per row\n\nC) 6 extra lights\n\nD) 6 total lights", false},
+			{"numeric_sharing_rejected", "We have 40 lights shared equally among 5 rows. How many lights are in each row?", false},
+		} {
+			if got := isFreshDivSharingUnitOpener(ctrl.q, "div:48/6"); got != ctrl.want {
+				t.Fatalf("div_sharing_unit opener control %s: got %v want %v for %q", ctrl.label, got, ctrl.want, ctrl.q)
+			}
+		}
 		for _, tc := range []struct {
 			name        string
 			topic       string
@@ -2374,7 +2398,7 @@ func checkCourseWideAssessmentRecovery(t *testing.T) {
 				freshQ:     "We have 40 lights shared equally among 5 rows. What does 40 ÷ 5 = 8 count?\n\nA) 8 lights per row\n\nB) 8 rows of lights\n\nC) 8 extra lights\n\nD) 8 total lights",
 				freshA:     "8 lights per row",
 				openerCheck: func(q string) bool {
-					return strings.Contains(q, "shared equally among") && strings.Contains(q, "What does ") && !strings.Contains(q, "48 lights")
+					return isFreshDivSharingUnitOpener(q, "div:48/6")
 				},
 			},
 			{
