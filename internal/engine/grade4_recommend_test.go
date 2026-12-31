@@ -32,20 +32,22 @@ func TestGrade4NewPriorityBonusLaunchCutoff(t *testing.T) {
 		}
 	}
 
-	// Active when >= 3 Core Grade 4 anchors cleared by placement and < 3 non-placement Core mastered.
+	// Active when >= 3 Core Grade 4 anchors cleared by placement and < 5 non-placement Core mastered.
 	progActive := map[string]*storage.ConceptProgress{
 		"arith.mult.double":     placed("arith.mult.double"),
 		"arith.sub.zeros":       placed("arith.sub.zeros"),
 		"arith.round.thousands": placed("arith.round.thousands"),
 		"arith.compare.whole":   mastered("arith.compare.whole"),
 		"arith.dec.intro":       mastered("arith.dec.intro"),
+		"arith.div.remainder":   mastered("arith.div.remainder"),
+		"arith.mult.area_model": mastered("arith.mult.area_model"),
 	}
 	bonus := e.grade4NewPriorityBonus(progActive)
 	if len(bonus) == 0 {
-		t.Fatalf("expected non-empty launch bonus when placementClearedCore=3 and masteredCore=2")
+		t.Fatalf("expected non-empty launch bonus when placementClearedCore=3 and masteredCore=4")
 	}
-	if bonus["arith.div.remainder"] != 0.08 {
-		t.Fatalf("expected Core Grade 4 bonus 0.08, got %v", bonus["arith.div.remainder"])
+	if bonus["frac.add.same"] != 0.08 {
+		t.Fatalf("expected Core Grade 4 bonus 0.08, got %v", bonus["frac.add.same"])
 	}
 	if bonus["arith.order_ops.basic"] != 0.04 {
 		t.Fatalf("expected Grade 4 enrichment bonus 0.04, got %v", bonus["arith.order_ops.basic"])
@@ -54,15 +56,15 @@ func TestGrade4NewPriorityBonusLaunchCutoff(t *testing.T) {
 		t.Fatalf("expected Grade 1-3 foundation bonus 0, got %v", bonus["arith.add.single"])
 	}
 
-	// Turns off once 3 non-placement Core Grade 4 topics are mastered.
-	progActive["arith.div.remainder"] = mastered("arith.div.remainder")
+	// Turns off once 5 non-placement Core Grade 4 topics are mastered.
+	progActive["frac.add.same"] = mastered("frac.add.same")
 	if got := e.grade4NewPriorityBonus(progActive); got != nil {
-		t.Fatalf("expected nil bonus once masteredCore=3, got %d entries", len(got))
+		t.Fatalf("expected nil bonus once masteredCore=5, got %d entries", len(got))
 	}
 
 	// Always nil when Grade 4 mode is off.
 	eOff := &Engine{dag: dag, grade4: false}
-	delete(progActive, "arith.div.remainder")
+	delete(progActive, "frac.add.same")
 	if got := eOff.grade4NewPriorityBonus(progActive); got != nil {
 		t.Fatalf("expected nil bonus when grade4=false, got %d entries", len(got))
 	}

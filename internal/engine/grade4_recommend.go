@@ -29,7 +29,7 @@ func (e *Engine) grade4NewPriorityBonus(progress map[string]*storage.ConceptProg
 			placementClearedCore++
 		}
 	}
-	if placementClearedCore < 3 || masteredCore >= 3 {
+	if placementClearedCore < 3 || masteredCore >= 5 {
 		return nil
 	}
 	bonus := make(map[string]float64)
