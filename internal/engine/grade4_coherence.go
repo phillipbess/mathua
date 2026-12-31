@@ -6493,20 +6493,28 @@ var (
 	g4DivBasicRe         = regexp.MustCompile(`(\d+)\s*(?:\\div|÷|/)\s*(\d+)`)
 )
 
-// g4StripDivConceptUnit strips an optional matching trailing unit noun on
-// arith.div.concept numeric prompts (rows, lights or lights per row).
+// g4StripDivConceptUnit strips an optional matching trailing unit phrase on
+// arith.div.concept numeric prompts (rows, rows of lights, lights, lights per
+// row or lights in each row), strictly matching the prompt's asked quantity.
 func g4StripDivConceptUnit(question, cleaned string) (string, bool) {
 	lowQ := strings.ToLower(question)
 	var suffixes []string
 	switch {
 	case strings.Contains(lowQ, "how many rows"):
-		suffixes = []string{"rows.", "rows", "row.", "row"}
+		suffixes = []string{
+			"rows of lights.", "rows of lights", "row of lights.", "row of lights",
+			"rows.", "rows", "row.", "row",
+		}
 	case strings.Contains(lowQ, "how many lights"):
-		suffixes = []string{"lights per row.", "lights per row", "light per row.", "light per row", "lights.", "lights", "light.", "light"}
+		suffixes = []string{
+			"lights in each row.", "lights in each row", "light in each row.", "light in each row",
+			"lights per row.", "lights per row", "light per row.", "light per row",
+			"lights.", "lights", "light.", "light",
+		}
 	default:
 		return cleaned, false
 	}
-	orig := strings.TrimSpace(cleaned)
+	orig := strings.Join(strings.Fields(cleaned), " ")
 	low := strings.ToLower(orig)
 	for _, suf := range suffixes {
 		if strings.HasSuffix(low, suf) {

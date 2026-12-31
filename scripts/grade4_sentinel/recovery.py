@@ -1290,7 +1290,7 @@ def short_round_contrast_and_reload(browser, base, db, wire):
                 and (int(cm.group(1)), int(cm.group(2))) not in (q1_pair, q2_pair),
                 f"div_contrast repeated an earlier printed fact or quotient: {calc_q}")
         q3_pair = (int(cm.group(1)), int(cm.group(2)))
-        q3_ans = str(q3_pair[0] // q3_pair[1])
+        q3_ans = f"{q3_pair[0] // q3_pair[1]} lights in each row"
         expect(page.get_by_text(calc_q, exact=True).first).to_be_visible()
         page.get_by_role("textbox", name="Your answer", exact=True).fill(q3_ans)
         with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{div_cid}/practice" and
@@ -1312,7 +1312,7 @@ def short_round_contrast_and_reload(browser, base, db, wire):
             pair = (int(gm.group(1)), int(gm.group(2)))
             require(pair not in forbidden_pairs, f"section 2 grouping numeric repeated Section 1 fact {pair}: {prompt_text}")
             expect(page.get_by_text(prompt_text, exact=True).first).to_be_visible()
-            return str(pair[0] // pair[1]), True
+            return f"{pair[0] // pair[1]} rows of lights", True
 
         forbidden_s1 = {q1_pair, q2_pair, q3_pair}
         s2_ans1, s2_saw_numeric = answer_grouping_prompt(s2_first_q, forbidden_s1)
@@ -1343,12 +1343,14 @@ def short_round_contrast_and_reload(browser, base, db, wire):
     with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
         place_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
                                (uid, place_cid)).fetchall()
-        div_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
+        div_rows = c.execute("select answer,correct,source from attempts where student_id=? and concept_id=? order by id",
                              (uid, div_cid)).fetchall()
         require(place_rows == [(0, "practice"), (1, "practice"), (1, "practice")],
                 f"unexpected place hundreds rows: {place_rows}")
-        require(div_rows == [(0, "practice"), (1, "practice"), (1, "practice"), (1, "practice"), (1, "practice")],
+        require([(r[1], r[2]) for r in div_rows] == [(0, "practice"), (1, "practice"), (1, "practice"), (1, "practice"), (1, "practice")],
                 f"unexpected division rows: {div_rows}")
+        require(div_rows[2][0] == q3_ans and any(r[0].endswith(" rows of lights") and r[1] == 1 for r in div_rows[3:]),
+                f"full-phrase division answers were not saved as correct practice rows: {div_rows}")
 
 
 def run_handoffs(browser, base, db, wire, report, password, folder):

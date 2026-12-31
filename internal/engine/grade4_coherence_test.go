@@ -6615,4 +6615,144 @@ func TestGrade4AnswerIntegrityFormatAndGradingSentinel(t *testing.T) {
 	if engine.IsGrade4WholeNumberPrompt("arith.dec.intro", qDecConvert) {
 		t.Fatalf("EU-01 R1: arith.dec.intro decimal-to-fraction conversion must not be whole-number-only")
 	}
+
+	// 4. DIV-01: arith.div.concept numeric prompts must accept the lesson's own
+	//    full unit wording ("rows of lights" on grouping, "lights in each row"
+	//    and "lights per row" on sharing) while rejecting opposite units, wrong
+	//    counts, unrelated words and unevaluated expressions and keeping
+	//    multiple-choice and flag-off behavior unchanged.
+	t.Run("div_concept_full_unit_wording", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			kp          int
+			wantSub     string
+			goodPhrases func(q string) []string
+			badPhrases  func(q, wrong string) []string
+		}{
+			{
+				name:    "sharing",
+				kp:      1,
+				wantSub: "how many lights",
+				goodPhrases: func(q string) []string {
+					return []string{q, q + " lights", q + " lights per row", q + " lights in each row", q + "  Lights In Each Row."}
+				},
+				badPhrases: func(q, wrong string) []string {
+					return []string{
+						q + " rows", q + " rows of lights",
+						wrong + " lights in each row", wrong + " lights per row",
+						q + " extra lights", q + " total lights", q + " apples",
+					}
+				},
+			},
+			{
+				name:    "grouping",
+				kp:      2,
+				wantSub: "how many rows",
+				goodPhrases: func(q string) []string {
+					return []string{q, q + " rows", q + " rows of lights", q + "  Rows of Lights."}
+				},
+				badPhrases: func(q, wrong string) []string {
+					return []string{
+						q + " lights", q + " lights per row", q + " lights in each row",
+						wrong + " rows of lights", wrong + " rows",
+						q + " extra lights", q + " total lights", q + " apples",
+					}
+				},
+			},
+		} {
+			// Pair actual generated unit-choice answer text with actual generated numeric prompts.
+			choiceAnswers := map[string]string{}
+			numericPrompts := map[string]generator.Problem{}
+			for seed := int64(51000); seed < 51400; seed++ {
+				p, perr := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{
+					Difficulty: 0.5, Seed: seed, KPOrdinal: tc.kp,
+				})
+				if perr != nil {
+					t.Fatal(perr)
+				}
+				if strings.Contains(p.Question, "What does ") {
+					// Choice answer is e.g. "4 lights per row" or "4 rows of lights".
+					parts := strings.SplitN(strings.TrimSpace(p.Answer), " ", 2)
+					if len(parts) == 2 {
+						if _, ok := choiceAnswers[parts[0]]; !ok {
+							choiceAnswers[parts[0]] = p.Answer
+						}
+					}
+				} else if strings.Contains(strings.ToLower(p.Question), tc.wantSub) {
+					if _, ok := numericPrompts[p.Answer]; !ok {
+						numericPrompts[p.Answer] = p
+					}
+				}
+			}
+			paired := 0
+			for quot, p := range numericPrompts {
+				choiceText, ok := choiceAnswers[quot]
+				if !ok {
+					continue
+				}
+				paired++
+				qInt, err := strconv.Atoi(quot)
+				if err != nil {
+					t.Fatalf("%s non-int quotient %q", tc.name, quot)
+				}
+				wrong := strconv.Itoa(qInt + 1)
+				if res := engG4.GradeAnswerForQuestion("arith.div.concept", p.Question, p.Answer, choiceText); !res.Correct {
+					t.Fatalf("DIV-01 %s rejected its own unit-choice wording %q for %q: %+v", tc.name, choiceText, p.Question, res)
+				}
+				for _, good := range tc.goodPhrases(quot) {
+					if res := engG4.GradeAnswerForQuestion("arith.div.concept", p.Question, p.Answer, good); !res.Correct {
+						t.Fatalf("DIV-01 %s rejected valid answer %q for %q: %+v", tc.name, good, p.Question, res)
+					}
+				}
+				for _, bad := range tc.badPhrases(quot, wrong) {
+					if res := engG4.GradeAnswerForQuestion("arith.div.concept", p.Question, p.Answer, bad); res.Correct {
+						t.Fatalf("DIV-01 %s accepted invalid answer %q for %q: %+v", tc.name, bad, p.Question, res)
+					}
+				}
+				// Unevaluated expressions with or without unit phrases must stay uncredited.
+				nums := regexp.MustCompile(`\d+`).FindAllString(p.Question, 2)
+				if len(nums) == 2 {
+					exprs := []string{
+						nums[0] + "/" + nums[1],
+						nums[0] + " ÷ " + nums[1],
+						nums[0] + " / " + nums[1] + " " + strings.SplitN(choiceText, " ", 2)[1],
+						nums[0] + " ÷ " + nums[1] + " " + strings.SplitN(choiceText, " ", 2)[1],
+					}
+					if tc.name == "sharing" {
+						exprs = append(exprs, nums[0]+" ÷ "+nums[1]+" lights in each row")
+					}
+					for _, expr := range exprs {
+						if res := engG4.GradeAnswerForQuestion("arith.div.concept", p.Question, p.Answer, expr); res.Correct {
+							t.Fatalf("DIV-01 %s accepted unevaluated expression %q for %q", tc.name, expr, p.Question)
+						}
+					}
+				}
+			}
+			if paired < 5 {
+				t.Fatalf("DIV-01 %s expected >=5 generated choice-to-numeric pairs, got %d", tc.name, paired)
+			}
+		}
+
+		// Exact reported blind-learner cases + flag-off parity + MC preservation.
+		qGroup := "We have 20 lights. We put 5 lights in each row. How many rows do we need?"
+		qShare := "We have 20 lights shared equally among 5 rows. How many lights are in each row?"
+		if !engG4.GradeAnswerForQuestion("arith.div.concept", qGroup, "4", "4 rows of lights").Correct {
+			t.Fatal("DIV-01 failed on 4 rows of lights")
+		}
+		if !engG4.GradeAnswerForQuestion("arith.div.concept", qShare, "4", "4 lights in each row").Correct {
+			t.Fatal("DIV-01 failed on 4 lights in each row")
+		}
+		if engOff.GradeAnswerForQuestion("arith.div.concept", qGroup, "4", "4 rows of lights").Correct ||
+			engOff.GradeAnswerForQuestion("arith.div.concept", qShare, "4", "4 lights in each row").Correct {
+			t.Fatal("DIV-01 leaked unit stripping into MATHUA_GRADE4=0")
+		}
+		if !engOff.GradeAnswerForQuestion("arith.div.concept", qGroup, "4", "4").Correct {
+			t.Fatal("DIV-01 broke bare numeric grading under MATHUA_GRADE4=0")
+		}
+		qMC := "We have 20 lights. We put 5 lights in each row. What does 20 ÷ 5 = 4 count?\n\nA) 4 rows of lights\n\nB) 4 lights per row\n\nC) 4 total lights\n\nD) 4 extra lights"
+		if !engG4.GradeAnswerForQuestion("arith.div.concept", qMC, "4 rows of lights", "A").Correct ||
+			engG4.GradeAnswerForQuestion("arith.div.concept", qMC, "4 rows of lights", "B").Correct {
+			t.Fatal("DIV-01 changed multiple-choice grading behavior")
+		}
+	})
 }

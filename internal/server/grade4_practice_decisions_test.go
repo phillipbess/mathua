@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
@@ -1047,6 +1048,130 @@ func checkShortRoundCoverage(t *testing.T) {
 			}
 		})
 	}
+
+	// 2e. DIV-01: real HTTP submission of the lesson's own full unit phrases
+	// ("rows of lights" on grouping, "lights in each row" on sharing) scores once
+	// per item with zero spurious break and reconciles in SQLite and parent evidence,
+	// while opposite units fail and a genuine four-miss run still triggers cooldown.
+	t.Run("div01_full_unit_submission_and_parent_evidence", func(t *testing.T) {
+		hDiv01, _ := durableFixture(t, true)
+		ownerTok, owner, err := hDiv01.app.auth.Signup("Parent", "div01owner", "Synthetic-Only-947!")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := hDiv01.db.SetStudentRole(owner.ID, storage.RoleOwner); err != nil {
+			t.Fatal(err)
+		}
+		ownerID := restartIdentity{ID: owner.ID, Token: ownerTok}
+
+		whoGood := decisionLearner(t, hDiv01, "arith.div.concept")
+		goodItems := []struct {
+			q, exp, ans string
+		}{
+			{"We have 15 lights. We put 3 lights in each row. How many rows do we need?", "5", "5 rows of lights"},
+			{"We have 30 lights. We put 5 lights in each row. How many rows do we need?", "6", "6 rows of lights"},
+			{"We have 24 lights. We put 8 lights in each row. How many rows do we need?", "3", "3 rows of lights"},
+			{"We have 42 lights. We put 7 lights in each row. How many rows do we need?", "6", "6 rows of lights"},
+			{"We have 20 lights shared equally among 5 rows. How many lights are in each row?", "4", "4 lights in each row"},
+		}
+		anchors := make(map[string]engine.Anchor, len(goodItems))
+		for _, it := range goodItems {
+			d := 0.5
+			anchors[it.q] = engine.Anchor{Answer: it.exp, Explanation: it.exp, Difficulty: &d}
+		}
+		hDiv01.app.eng.SetStudyAnchorBatch(whoGood.ID, "arith.div.concept", anchors)
+		for idx, it := range goodItems {
+			body, _ := json.Marshal(map[string]any{
+				"concept_id": "arith.div.concept", "question": it.q, "answer": it.ans,
+				"elapsed": 4, "submission_id": fmt.Sprintf("div01-good-%d", idx),
+			})
+			raw := familyRequest(t, hDiv01, whoGood, http.MethodPost, "/api/study/answer", string(body), http.StatusOK)
+			var resp struct {
+				Correct        bool `json:"correct"`
+				CooldownActive bool `json:"cooldown_active"`
+			}
+			if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+				t.Fatalf("decode study answer: %v (%s)", err, raw)
+			}
+			if !resp.Correct || resp.CooldownActive {
+				t.Fatalf("DIV-01 full phrase %q failed or cooled down: %s", it.ans, raw)
+			}
+		}
+		readyRaw := familyRequest(t, hDiv01, whoGood, http.MethodGet, "/api/lessons/arith.div.concept/readiness", "", http.StatusOK)
+		var readyResp struct {
+			CooldownActive bool `json:"cooldown_active"`
+		}
+		if err := json.Unmarshal([]byte(readyRaw), &readyResp); err != nil {
+			t.Fatalf("decode readiness: %v (%s)", err, readyRaw)
+		}
+		if readyResp.CooldownActive {
+			t.Fatalf("DIV-01 valid phrases triggered cooldown: %s", readyRaw)
+		}
+		evReq, _ := json.Marshal(map[string]any{"student_id": whoGood.ID})
+		evRaw := familyRequest(t, hDiv01, ownerID, http.MethodPost, "/api/admin/lantern/evidence", string(evReq), http.StatusOK)
+		var ev struct {
+			Topics []struct {
+				ConceptID       string `json:"concept_id"`
+				Practice        int    `json:"practice"`
+				PracticeCorrect int    `json:"practice_correct"`
+				Independent     int    `json:"independent"`
+			} `json:"topics"`
+		}
+		if err := json.Unmarshal([]byte(evRaw), &ev); err != nil {
+			t.Fatalf("decode parent evidence: %v (%s)", err, evRaw)
+		}
+		foundTopic := false
+		for _, tp := range ev.Topics {
+			if tp.ConceptID == "arith.div.concept" {
+				foundTopic = true
+				if tp.Practice != 5 || tp.PracticeCorrect != 5 || tp.Independent != 0 {
+					t.Fatalf("DIV-01 parent evidence mismatch: %+v", tp)
+				}
+			}
+		}
+		if !foundTopic {
+			t.Fatalf("DIV-01 arith.div.concept missing from parent evidence: %s", evRaw)
+		}
+
+		// Opposite units fail and 4 genuine misses still trigger cooldown.
+		whoBad := decisionLearner(t, hDiv01, "arith.div.concept")
+		badItems := []struct {
+			q, exp, ans string
+		}{
+			{"We have 20 lights. We put 5 lights in each row. How many rows do we need?", "4", "4 lights in each row"},
+			{"We have 20 lights shared equally among 5 rows. How many lights are in each row?", "4", "4 rows of lights"},
+			{"We have 15 lights. We put 3 lights in each row. How many rows do we need?", "5", "6 rows of lights"},
+			{"We have 30 lights. We put 5 lights in each row. How many rows do we need?", "6", "7 rows of lights"},
+		}
+		badAnchors := make(map[string]engine.Anchor, len(badItems))
+		for _, it := range badItems {
+			d := 0.5
+			badAnchors[it.q] = engine.Anchor{Answer: it.exp, Explanation: it.exp, Difficulty: &d}
+		}
+		hDiv01.app.eng.SetStudyAnchorBatch(whoBad.ID, "arith.div.concept", badAnchors)
+		var lastCooldown bool
+		for idx, it := range badItems {
+			body, _ := json.Marshal(map[string]any{
+				"concept_id": "arith.div.concept", "question": it.q, "answer": it.ans,
+				"elapsed": 4, "submission_id": fmt.Sprintf("div01-bad-%d", idx),
+			})
+			raw := familyRequest(t, hDiv01, whoBad, http.MethodPost, "/api/study/answer", string(body), http.StatusOK)
+			var resp struct {
+				Correct        bool `json:"correct"`
+				CooldownActive bool `json:"cooldown_active"`
+			}
+			if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+				t.Fatalf("decode bad answer: %v (%s)", err, raw)
+			}
+			if resp.Correct {
+				t.Fatalf("DIV-01 control %q wrongly passed: %s", it.ans, raw)
+			}
+			lastCooldown = resp.CooldownActive
+		}
+		if !lastCooldown {
+			t.Fatal("DIV-01 four genuine misses failed to trigger protective cooldown")
+		}
+	})
 
 	// 3. Regrouping KP 1 (carry, triple, borrow): require regrouping after a
 	// no-trade success, keep ordinary mix after a trade success and prefer a
