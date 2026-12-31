@@ -292,7 +292,7 @@ export function incompleteAnswerGuidance(
       || /^\d+(?:\s+\d+\s*\/|\s*\\(?:d|t)?frac\{)/.test(slot)
       || unfinished
     if (!incomplete) return null
-    const denMatch = question.match(/with denominator\s+(\d+)/i)
+    const denMatch = question.match(/with (?:smaller )?denominator\s+(\d+)/i)
     if (denMatch) {
       return `Write the full fraction with denominator ${denMatch[1]}. Fill in the top and bottom numbers. On one line, put / between them.`
     }

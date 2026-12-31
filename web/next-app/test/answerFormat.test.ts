@@ -116,6 +116,12 @@ it('keeps decimal notation out of fraction scores without evaluating its value',
   }
   expect(incompleteAnswerGuidance('arith.dec.intro', 'Write 8/10 as a decimal.', '0.8', true)).toBeNull()
   expect(incompleteAnswerGuidance('arith.money.change', 'Find the change.', '0.80', true)).toBeNull()
+  const scaleDownQ = 'A strip has \\(\\frac{6}{9}\\) shaded. Write an equivalent fraction with smaller denominator 3.'
+  expect(incompleteAnswerGuidance('frac.basics.equivalent', scaleDownQ, '4/', true)).toBe(
+    'Write the full fraction with denominator 3. Fill in the top and bottom numbers. On one line, put / between them.',
+  )
+  expect(incompleteAnswerGuidance('frac.basics.equivalent', scaleDownQ, '2/3', true)).toBeNull()
+  expect(incompleteAnswerGuidance('frac.basics.equivalent', scaleDownQ, '4/', false)).toBeNull()
 })
 
 // Sentinel supplies the replayed Go questions after the question-aware server
