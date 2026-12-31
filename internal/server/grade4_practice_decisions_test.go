@@ -1400,6 +1400,7 @@ func checkShortRoundCoverage(t *testing.T) {
 		// practice_recovery_focus is NOT emitted.
 		for _, tc := range []struct {
 			name         string
+			concept      string
 			kp           int
 			firstQ       string
 			firstExp     string
@@ -1412,6 +1413,7 @@ func checkShortRoundCoverage(t *testing.T) {
 		}{
 			{
 				name:         "kp2_unrelated_pending_holds_for_ratio_10",
+				concept:      "arith.place.thousands",
 				kp:           2,
 				firstQ:       "In 3,984, what is the value of a digit 8 that is 10 times as great as the 8 shown here? (enter a number)",
 				firstExp:     "800",
@@ -1423,7 +1425,21 @@ func checkShortRoundCoverage(t *testing.T) {
 				wantRecovery: "place_thousands_ratio_10",
 			},
 			{
+				name:         "kp2_exact_overlap_holds_for_fresh_ratio_10",
+				concept:      "arith.place.thousands",
+				kp:           2,
+				firstQ:       "In 3,984, what is the value of a digit 8 that is 10 times as great as the 8 shown here? (enter a number)",
+				firstExp:     "800",
+				missedQ:      "Compare the two 8s in 4,881. How many times as great is the value of the 8 on the left as the value of the 8 on the right? (enter a number)",
+				missedExp:    "10",
+				missedAns:    "100",
+				pendingQ:     "Compare the two 8s in 4,881. How many times as great is the value of the 8 on the left as the value of the 8 on the right? (enter a number)",
+				pendingExp:   "10",
+				wantRecovery: "place_thousands_ratio_10",
+			},
+			{
 				name:         "kp2_matching_pending_control_clears",
+				concept:      "arith.place.thousands",
 				kp:           2,
 				firstQ:       "In 3,984, what is the value of a digit 8 that is 10 times as great as the 8 shown here? (enter a number)",
 				firstExp:     "800",
@@ -1436,6 +1452,7 @@ func checkShortRoundCoverage(t *testing.T) {
 			},
 			{
 				name:         "kp1_unrelated_pending_holds_for_tens",
+				concept:      "arith.place.thousands",
 				kp:           1,
 				firstQ:       "In the number 4,125, what is the value of the digit 5?",
 				firstExp:     "5",
@@ -1448,6 +1465,7 @@ func checkShortRoundCoverage(t *testing.T) {
 			},
 			{
 				name:         "kp1_matching_pending_control_clears",
+				concept:      "arith.place.thousands",
 				kp:           1,
 				firstQ:       "In the number 4,125, what is the value of the digit 5?",
 				firstExp:     "5",
@@ -1458,34 +1476,74 @@ func checkShortRoundCoverage(t *testing.T) {
 				pendingExp:   "40",
 				wantRecovery: "",
 			},
+			{
+				name:         "pv04_tens_exact_overlap_holds_for_fresh_ones",
+				concept:      "arith.place.tens",
+				kp:           1,
+				firstQ:       "In the number 79, what is the value of the digit 7? (enter a number)",
+				firstExp:     "70",
+				missedQ:      "In the number 95, what is the value of the digit 5? (enter a number)",
+				missedExp:    "5",
+				missedAns:    "50",
+				pendingQ:     "In the number 95, what is the value of the digit 5? (enter a number)",
+				pendingExp:   "5",
+				wantRecovery: "place_tens_other",
+			},
+			{
+				name:         "pv04_tens_different_stem_control_clears",
+				concept:      "arith.place.tens",
+				kp:           1,
+				firstQ:       "In the number 79, what is the value of the digit 7? (enter a number)",
+				firstExp:     "70",
+				missedQ:      "In the number 16, what is the value of the digit 1? (enter a number)",
+				missedExp:    "10",
+				missedAns:    "1",
+				pendingQ:     "In the number 94, what is the value of the digit 9? (enter a number)",
+				pendingExp:   "90",
+				wantRecovery: "",
+			},
+			{
+				name:         "pv04_tens_same_value_different_number_clears",
+				concept:      "arith.place.tens",
+				kp:           1,
+				firstQ:       "In the number 79, what is the value of the digit 7? (enter a number)",
+				firstExp:     "70",
+				missedQ:      "In the number 95, what is the value of the digit 5? (enter a number)",
+				missedExp:    "5",
+				missedAns:    "50",
+				pendingQ:     "In the number 85, what is the value of the digit 5? (enter a number)",
+				pendingExp:   "5",
+				wantRecovery: "",
+			},
 		} {
-			whoB := decisionLearner(t, hPV3, "arith.place.thousands")
-			sessB, err := hPV3.db.CreateSession(whoB.ID)
+			hB, _ := durableFixture(t, true)
+			whoB := decisionLearner(t, hB, tc.concept)
+			sessB, err := hB.db.CreateSession(whoB.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			// Prior streak-1 practice success.
-			if _, err := hPV3.db.RecordAttempt(storage.AttemptEntry{
-				SessionID: sessB.ID, StudentID: whoB.ID, ConceptID: "arith.place.thousands", Source: "practice",
+			if _, err := hB.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessB.ID, StudentID: whoB.ID, ConceptID: tc.concept, Source: "practice",
 				Question: tc.firstQ, Answer: tc.firstExp, Expected: tc.firstExp, Correct: true, Timestamp: time.Now().UTC().Add(-4 * time.Minute),
 			}); err != nil {
 				t.Fatal(err)
 			}
 			// Intervening Review miss while pendingQ is saved in Learn.
-			if _, err := hPV3.db.RecordAttempt(storage.AttemptEntry{
-				SessionID: sessB.ID, StudentID: whoB.ID, ConceptID: "arith.place.thousands", Source: "review",
+			if _, err := hB.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessB.ID, StudentID: whoB.ID, ConceptID: tc.concept, Source: "review",
 				Question: tc.missedQ, Answer: tc.missedAns, Expected: tc.missedExp, Correct: false, Timestamp: time.Now().UTC().Add(-2 * time.Minute),
 			}); err != nil {
 				t.Fatal(err)
 			}
-			hPV3.app.eng.SetStudyAnchorBatch(whoB.ID, "arith.place.thousands", map[string]engine.Anchor{
+			hB.app.eng.SetStudyAnchorBatch(whoB.ID, tc.concept, map[string]engine.Anchor{
 				tc.pendingQ: {Answer: tc.pendingExp, Explanation: "Checked.", Difficulty: &d},
 			})
 			subBody, _ := json.Marshal(map[string]any{
-				"concept_id": "arith.place.thousands", "question": tc.pendingQ, "answer": tc.pendingExp,
+				"concept_id": tc.concept, "question": tc.pendingQ, "answer": tc.pendingExp,
 				"elapsed": 4, "submission_id": "pv03-d2-" + tc.name,
 			})
-			subRaw := familyRequest(t, hPV3, whoB, http.MethodPost, "/api/study/answer", string(subBody), http.StatusOK)
+			subRaw := familyRequest(t, hB, whoB, http.MethodPost, "/api/study/answer", string(subBody), http.StatusOK)
 			var subResp struct {
 				Correct               bool   `json:"correct"`
 				PracticeRecoveryFocus string `json:"practice_recovery_focus"`
@@ -1497,7 +1555,7 @@ func checkShortRoundCoverage(t *testing.T) {
 				t.Fatalf("PV-03 %s got correct=%v recovery=%q, want true / %q (raw=%s)", tc.name, subResp.Correct, subResp.PracticeRecoveryFocus, tc.wantRecovery, subRaw)
 			}
 			// Idempotent replay must preserve the exact same recovery focus.
-			replayRaw := familyRequest(t, hPV3, whoB, http.MethodPost, "/api/study/answer", string(subBody), http.StatusOK)
+			replayRaw := familyRequest(t, hB, whoB, http.MethodPost, "/api/study/answer", string(subBody), http.StatusOK)
 			var replayResp struct {
 				PracticeRecoveryFocus string `json:"practice_recovery_focus"`
 			}
@@ -1506,17 +1564,17 @@ func checkShortRoundCoverage(t *testing.T) {
 			}
 			if tc.wantRecovery != "" {
 				// Fetching the requested recovery role must exclude the missed Review stem and match the role.
-				recQ := decisionPractice(t, hPV3, whoB, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=%d&focus=%s&seed=311", tc.kp, tc.wantRecovery))[0]
-				recExp := anchorAnswerFor(t, hPV3, whoB.ID, "arith.place.thousands", recQ)
+				recQ := decisionPractice(t, hB, whoB, fmt.Sprintf("/api/lessons/%s/practice?count=1&kp_ordinal=%d&focus=%s&seed=311", tc.concept, tc.kp, tc.wantRecovery))[0]
+				recExp := anchorAnswerFor(t, hB, whoB.ID, tc.concept, recQ)
 				if generator.QuestionStem(recQ) == generator.QuestionStem(tc.missedQ) {
 					t.Fatalf("PV-03 %s recovery fetch repeated missed Review stem: %q", tc.name, recQ)
 				}
 				// Answering that fresh recovery item right clears practice_recovery_focus.
 				finBody, _ := json.Marshal(map[string]any{
-					"concept_id": "arith.place.thousands", "question": recQ, "answer": recExp,
+					"concept_id": tc.concept, "question": recQ, "answer": recExp,
 					"elapsed": 4, "submission_id": "pv03-d2-fin-" + tc.name,
 				})
-				finRaw := familyRequest(t, hPV3, whoB, http.MethodPost, "/api/study/answer", string(finBody), http.StatusOK)
+				finRaw := familyRequest(t, hB, whoB, http.MethodPost, "/api/study/answer", string(finBody), http.StatusOK)
 				var finResp struct {
 					Correct               bool   `json:"correct"`
 					PracticeRecoveryFocus string `json:"practice_recovery_focus"`

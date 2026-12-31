@@ -3111,9 +3111,14 @@ func sortAttemptsChronological(rows []storage.AttemptEntry) {
 	})
 }
 
+func normalizedPlaceStem(question string) string {
+	return strings.ToLower(strings.Join(strings.Fields(generator.QuestionStem(question)), " "))
+}
+
 // placeAssessmentRecoveryRole returns the exact place-value role and missed
 // question stem when a recent assessment attempt on the same section was a miss
-// not yet answered right on that same role in later practice or assessment.
+// not yet answered right on a fresh (different-stem) prompt of that same role
+// in later practice or assessment.
 func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string, string) {
 	if id == "" {
 		return "", ""
@@ -3130,10 +3135,31 @@ func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string
 	}
 	sortAttemptsChronological(rows)
 	now := time.Now()
-	solvedRoles := make(map[string]bool)
+	solvedStems := make(map[string]map[string]bool)
+	recordSolved := func(role, question string) {
+		if role == "" {
+			return
+		}
+		norm := normalizedPlaceStem(question)
+		if norm == "" {
+			return
+		}
+		if solvedStems[role] == nil {
+			solvedStems[role] = make(map[string]bool)
+		}
+		solvedStems[role][norm] = true
+	}
+	hasFreshSuccess := func(role, missedNorm string) bool {
+		for stem := range solvedStems[role] {
+			if stem != missedNorm {
+				return true
+			}
+		}
+		return false
+	}
 	// Walk newest-first in true chronological order so mixed UTC/local RFC3339
-	// timestamps compare accurately and only a later correct answer on the same
-	// role resolves an earlier miss on that role.
+	// timestamps compare accurately and only a later correct answer on a fresh
+	// prompt of the same role resolves an earlier miss on that role.
 	for i := len(rows) - 1; i >= 0; i-- {
 		row := rows[i]
 		if row.Timestamp.After(now) {
@@ -3145,7 +3171,7 @@ func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string
 		}
 		if row.Source == "practice" {
 			if row.Correct && role != "" {
-				solvedRoles[role] = true
+				recordSolved(role, row.Question)
 			}
 			continue
 		}
@@ -3155,12 +3181,15 @@ func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string
 			}
 			if row.Correct {
 				if role != "" {
-					solvedRoles[role] = true
+					recordSolved(role, row.Question)
 				}
 				continue
 			}
-			if role != "" && !solvedRoles[role] {
-				return role, generator.QuestionStem(row.Question)
+			if role != "" {
+				missedNorm := normalizedPlaceStem(row.Question)
+				if !hasFreshSuccess(role, missedNorm) {
+					return role, generator.QuestionStem(row.Question)
+				}
 			}
 		}
 	}

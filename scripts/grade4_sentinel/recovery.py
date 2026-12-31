@@ -1491,6 +1491,56 @@ def short_round_contrast_and_reload(browser, base, db, wire):
         page.get_by_role("button", name="Check", exact=True).click()
         expect(page.get_by_role("region", name="Lesson complete")).to_be_visible()
 
+        # 4. Tens and ones exact-overlap boundary (PV-04): a saved pending ones
+        # item with a typed draft whose identical stem was just missed in Review
+        # keeps the draft and scores once, then holds for one fresh ones prompt
+        # before opening Section 2.
+        tens_cid = "arith.place.tens"
+        ones_item = None
+        for _ in range(4):
+            batch = wire(f"lessons/{tens_cid}/practice?kp_ordinal=1&count=12", token)["questions"]
+            for q in batch:
+                mo = re.search(r"In the number (\d+), what is the value of the digit (\d+)\?", q["question"])
+                if mo and int(mo.group(1)) % 10 == int(mo.group(2)):
+                    ones_item = (q, int(mo.group(2)))
+                    break
+            if ones_item:
+                break
+        require(ones_item is not None, "PV-04 tens ones-place item not reached")
+        ov_q, ov_digit = ones_item[0]["question"], ones_item[1]
+        ov_draft = str(ov_digit * 10)
+        seq = wire(STATE, token).get("client_seq", 0) + 1
+        wire(STATE, token, dict(client_seq=seq, concept_id=tens_cid, kp_index=0, consecutive=1,
+                                answered=1, correct=1, draft=ov_draft, pending_question=ones_item[0]))
+        ov_ts = (dt.datetime.now().astimezone() - dt.timedelta(seconds=2)).isoformat(timespec="seconds")
+        with closing(sqlite3.connect(db)) as c, c:
+            row = c.execute("select session_id from attempts where student_id=? limit 1", (uid,)).fetchone()
+            c.execute("""INSERT INTO attempts
+                (session_id, student_id, concept_id, answer, expected,
+                 correct, elapsed_seconds, timestamp, question, source, explanation, difficulty)
+                VALUES (?, ?, ?, ?, ?, 0, 5, ?, ?, 'review', 'Ones place.', 0.4)""",
+                (row[0], uid, tens_cid, ov_draft, str(ov_digit), ov_ts, ov_q))
+        page.goto(base + "/learn?concept=" + tens_cid)
+        expect(page.get_by_text(ov_q, exact=True).first).to_be_visible()
+        inp = page.get_by_role("textbox", name="Your answer", exact=True)
+        expect(inp).to_have_value(ov_draft)
+        inp.fill(str(ov_digit))
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{tens_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["1"] and
+                                  parse_qs(urlsplit(r.url).query).get("focus") == ["place_tens_other"]) as got_ov_fresh:
+            page.get_by_role("button", name="Check", exact=True).click()
+        require(got_ov_fresh.value.status == 200, "PV-04 fresh ones recovery request refused")
+        ov_fresh_q = got_ov_fresh.value.json()["questions"][0]["question"]
+        mof = re.search(r"In the number (\d+), what is the value of the digit (\d+)\?", ov_fresh_q)
+        require(mof is not None and ov_fresh_q != ov_q and int(mof.group(1)) % 10 == int(mof.group(2)),
+                f"PV-04 did not serve a fresh ones prompt: {ov_fresh_q}")
+        expect(page.get_by_text(ov_fresh_q, exact=True).first).to_be_visible()
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(mof.group(2))
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{tens_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["2"]) as got_ov_s2:
+            page.get_by_role("button", name="Check", exact=True).click()
+        require(got_ov_s2.value.status == 200, "PV-04 section 2 advance refused")
+
     with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
         place_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
                                (uid, place_cid)).fetchall()
@@ -1498,6 +1548,8 @@ def short_round_contrast_and_reload(browser, base, db, wire):
                              (uid, div_cid)).fetchall()
         pv_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
                             (uid, pv_cid)).fetchall()
+        tens_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
+                              (uid, tens_cid)).fetchall()
         require(place_rows == [(0, "practice"), (1, "practice"), (1, "practice")],
                 f"unexpected place hundreds rows: {place_rows}")
         require([(r[1], r[2]) for r in div_rows] == [(0, "practice"), (1, "practice"), (1, "practice"), (1, "practice"), (1, "practice")],
@@ -1506,6 +1558,8 @@ def short_round_contrast_and_reload(browser, base, db, wire):
                 f"full-phrase division answers were not saved as correct practice rows: {div_rows}")
         require(pv_rows == [(0, "review"), (0, "quiz"), (1, "practice"), (1, "practice"), (0, "practice"), (1, "practice"), (0, "review"), (1, "practice"), (1, "practice")],
                 f"unexpected PV-01/PV-03 thousands rows: {pv_rows}")
+        require(tens_rows == [(0, "review"), (1, "practice"), (1, "practice")],
+                f"unexpected PV-04 tens rows: {tens_rows}")
 
 
 def run_handoffs(browser, base, db, wire, report, password, folder):
