@@ -10,7 +10,7 @@ import time
 from recovery import bookmark, learner
 from routes import attempts, lower_check, watch_assets
 
-from curriculum import verify_art, FIRST, LANTERN, evidence, inspect_lesson, inventory, normalize, require, verify_speech
+from curriculum import verify_art, FIRST, LANTERN, evidence, inspect_lesson, inventory, normalize, require, verify_place_shift_direction, verify_speech
 
 STAGES = ["deployed lesson contracts", "restored examples and speech", "Lantern studio replay",
           "interrupted startup", "phone question, guidance and Sky return", "equivalent fractions and diagram scale"]
@@ -122,12 +122,16 @@ def check_section(page, topic, index, rows, lesson, capture_speech):
     section = page.locator("details[open]").filter(has_text=kp["label"]).last
     section.get_by_role("button", name="Read aloud", exact=True).click()
     example = section.locator(".katex-content").last
-    evidence(displayed(example), rows[index][1], label + " visible example")
+    rendered_example = displayed(example)
+    evidence(rendered_example, rows[index][1], label + " visible example")
+    require_shift = (topic == "arith.place.thousands" and index == 2)
+    verify_place_shift_direction(rendered_example, label + " visible place shift", require_shift=require_shift)
     utterances = page.evaluate("window.qaSpeech")
     require(len(utterances) == 1 + int(has_prediction), label + ": missing or duplicate read aloud")
     if has_prediction:
         verify_speech(kp["think_prompt"], utterances[0], label + " prediction")
     verify_speech(kp["worked_example"], utterances[-1], label + " solution")
+    verify_place_shift_direction(utterances[-1], label + " spoken place shift", require_shift=require_shift)
     pictures = verify_picture(section, topic, index, lesson, label, rows[0])
     require(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), label + ": page overflows")
     return len(utterances), pictures

@@ -130,7 +130,7 @@ forty-two thousand~three hundred eight|42,308~305,074
 2 tens and 13 ones~10 ones|30 + 3 = 33~213
 @arith.place.thousands|4,382~thousands|4,382 = 4,000 + 300 + 80 + 2|3d69dea6e1a5cf9dd5ad5d24721b1a647690873d1556d75d12dc8035a48a20dd
 4,382~4,000|4,382 = 4,000 + 300 + 80 + 2
-4,472~times as great|10 times as great~100 times as great
+4,472~times as great|10 times as great~1,748~700~7,352~7,000~10 times as much~100 times as great
 @arith.round.hundreds|300 to 400~midpoint 350|342 → 300~368 → 400|43e313136193147262897f9a3fa51450034ed87ba9e6a1d51e073b4ee8f6c99b
 342 closer~midpoint 350|368 rounds up to 400~tie 350~rounds up to 400
 @arith.round.thousands|4,000 to 5,000~midpoint 4,500|nearest thousand~midpoint 4,500~4,320|6942310566fc8f18c58fde852e21bc3ec1260ec6e3548facf263e3ab726f2940

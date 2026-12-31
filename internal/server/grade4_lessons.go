@@ -583,7 +583,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Count how many place steps separate the same digit in one or two numbers",
 					"Multiply by 10 for each step to the left (1 step is 10 times, 2 steps is 100 times)",
 				},
-				WorkedExample: "Every single step left in a base-ten number multiplies a digit's value by **$10$**:\n- In **$4{,}472$**, the left $4$ is worth **$4{,}000$** and the right $4$ is worth **$400$**. One step left means $4{,}000$ is **$10$ times** as great as $400$.\n- Between **$7{,}352$** ($7{,}000$) and **$1{,}748$** ($700$), the $7$ moves $1$ step left, so its value is **$10$ times** as great. Moving $2$ steps left (thousands vs tens) makes it **$100$ times** as great.",
+				WorkedExample: "Every single step left in a base-ten number multiplies a digit's value by **$10$**:\n- In **$4{,}472$**, the left $4$ is worth **$4{,}000$** and the right $4$ is worth **$400$**. One step left means $4{,}000$ is **$10$ times** as great as $400$.\n- In **$1{,}748$**, the $7$ is worth **$700$**. In **$7{,}352$**, the $7$ is one place farther left. Now it is worth **$7{,}000$**, **$10$ times** as much. Moving $2$ steps left (from tens to thousands) makes it **$100$ times** as great.",
 				Assets:        []lessons.Asset{},
 			},
 		},

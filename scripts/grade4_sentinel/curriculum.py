@@ -286,6 +286,84 @@ def arithmetic(raw, label):
     return count
 
 
+PLACE_UNITS = {
+    "ones": 1, "tens": 10, "hundreds": 100, "thousands": 1000,
+    "ten-thousands": 10000, "hundred-thousands": 100000, "millions": 1000000,
+}
+SMALL_WORDS = {"one": 1, "two": 2, "three": 3, "ten": 10, "hundred": 100, "thousand": 1000}
+
+
+def _parse_int(token):
+    t = token.strip().casefold().replace(",", "")
+    return SMALL_WORDS[t] if t in SMALL_WORDS else int(t)
+
+
+def _digit_value_in(number, digit, expected_val):
+    if digit <= 0 or expected_val <= 0 or expected_val % digit != 0:
+        return False
+    place = expected_val // digit
+    if place <= 0:
+        return False
+    p = 1
+    while p < place:
+        p *= 10
+    return p == place and (number // place) % 10 == digit
+
+
+def verify_place_shift_direction(text, label, *, require_shift=False):
+    """Require left-shift place-value examples to move from smaller to larger place values."""
+    norm = normalize(text)
+    two_number = 0
+    named = 0
+    # Form 1: "Between A (vA) and B (vB), the D moves K step(s) left ... M times"
+    pat_between = re.compile(
+        r"between\s+([\d,]+)\s*\(\s*([\d,]+)\s*\)\s+and\s+([\d,]+)\s*\(\s*([\d,]+)\s*\)"
+        r"[^.\n]*?\bthe\s+(\d)\s+moves?\s+(\d+|one|two|three)\s+(?:steps?|places?)\s+(?:farther\s+)?left"
+        r"[^.\n]*?\b(\d+|ten|hundred|thousand)\s+times"
+    )
+    for m in pat_between.finditer(norm):
+        n1, v1, n2, v2, d, steps, mult = (_parse_int(g) for g in m.groups())
+        require(_digit_value_in(n1, d, v1) and _digit_value_in(n2, d, v2),
+                f"{label}: place shift digit values do not match numbers ({n1}:{v1}, {n2}:{v2})")
+        require(v2 > v1 and v2 == v1 * mult and mult == 10 ** steps,
+                f"{label}: left shift reverses place order or multiplier ({v1} -> {v2}, {steps} left, {mult}x)")
+        two_number += 1
+
+    # Form 2: "In A, the D is worth vA. In B, the D is K place(s) farther left ... worth vB, M times"
+    pat_in = re.compile(
+        r"in\s+([\d,]+)\s*,\s*the\s+(\d)\s+is\s+worth\s+([\d,]+)\s*\.\s*"
+        r"in\s+([\d,]+)\s*,\s*the\s+(\d)\s+is\s+(\d+|one|two|three)\s+(?:steps?|places?)\s+(?:farther\s+)?left"
+        r"[^.\n]*?\.\s*(?:now\s+)?it\s+is\s+worth\s+([\d,]+)\s*,\s*(\d+|ten|hundred|thousand)\s+times"
+    )
+    for m in pat_in.finditer(norm):
+        n1, d1, v1, n2, d2, steps, v2, mult = (_parse_int(g) for g in m.groups())
+        require(d1 == d2 and _digit_value_in(n1, d1, v1) and _digit_value_in(n2, d2, v2),
+                f"{label}: place shift digit values do not match numbers ({n1}:{v1}, {n2}:{v2})")
+        require(v2 > v1 and v2 == v1 * mult and mult == 10 ** steps,
+                f"{label}: left shift reverses place order or multiplier ({v1} -> {v2}, {steps} left, {mult}x)")
+        two_number += 1
+
+    # Form 3: "moving K steps left (from <start_place> to <end_place>) ... M times"
+    pat_named = re.compile(
+        r"(?:moving\s+)?(\d+|one|two|three)\s+(?:steps?|places?)\s+(?:farther\s+)?left\s*"
+        r"\(\s*(?:from\s+)?([a-z-]+)\s+(?:to|vs\.?)\s+([a-z-]+)\s*\)"
+        r"[^.\n]*?\b(\d+|ten|hundred|thousand)\s+times"
+    )
+    for m in pat_named.finditer(norm):
+        steps, start_name, end_name, mult = _parse_int(m.group(1)), m.group(2), m.group(3), _parse_int(m.group(4))
+        require(start_name in PLACE_UNITS and end_name in PLACE_UNITS,
+                f"{label}: unknown place names ({start_name} -> {end_name})")
+        s_unit, e_unit = PLACE_UNITS[start_name], PLACE_UNITS[end_name]
+        require(e_unit > s_unit and e_unit == s_unit * (10 ** steps) and mult == 10 ** steps,
+                f"{label}: named left shift reverses place order or multiplier ({start_name} -> {end_name}, {steps} left, {mult}x)")
+        named += 1
+
+    if require_shift:
+        require(two_number >= 1 and named >= 1,
+                f"{label}: missing checked two-number or named place-shift example (two_number={two_number}, named={named})")
+    return two_number + named
+
+
 def inspect_lesson(topic, rows, lesson, diagram):
     require(topic == lesson["concept_id"] and len(lesson["kps"]) == len(rows)-1,
             f"{topic}: incorrect lesson or section count")
@@ -299,6 +377,11 @@ def inspect_lesson(topic, rows, lesson, diagram):
         require(kp.get("diagram_first", False) is ((topic, i) == FIRST), label + ": illustration order")
         evidence(kp.get("think_prompt", ""), rows[i][0], label + " prompt")
         evidence(kp["worked_example"], rows[i][1], label + " result")
+        verify_place_shift_direction(
+            kp["worked_example"],
+            label + " place shift",
+            require_shift=(topic == "arith.place.thousands" and i == 2),
+        )
         count += arithmetic(kp.get("think_prompt", ""), label)
         count += arithmetic(kp["worked_example"], label)
     return count

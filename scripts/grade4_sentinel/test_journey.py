@@ -323,6 +323,65 @@ class JourneyControls(unittest.TestCase):
             with self.assertRaises(ValueError):
                 c.verify_speech(raw, bad, "test")
 
+    def test_place_shift_direction_matches_ordered_values_and_multiplier(self):
+        good_raw = (
+            "Every single step left in a base-ten number multiplies a digit's value by **$10$**:\n"
+            "- In **$4{,}472$**, the left $4$ is worth **$4{,}000$** and the right $4$ is worth **$400$**. "
+            "One step left means $4{,}000$ is **$10$ times** as great as $400$.\n"
+            "- In **$1{,}748$**, the $7$ is worth **$700$**. In **$7{,}352$**, the $7$ is one place farther left. "
+            "Now it is worth **$7{,}000$**, **$10$ times** as much. "
+            "Moving $2$ steps left (from tens to thousands) makes it **$100$ times** as great."
+        )
+        good_spoken = (
+            "Every single step left in a base-ten number multiplies a digit's value by 10: "
+            "In 4,472, the left 4 is worth 4,000 and the right 4 is worth 400. "
+            "One step left means 4,000 is 10 times as great as 400. "
+            "In 1,748, the 7 is worth 700. In 7,352, the 7 is one place farther left. "
+            "Now it is worth 7,000, 10 times as much. "
+            "Moving 2 steps left (from tens to thousands) makes it 100 times as great."
+        )
+        self.assertEqual(c.verify_place_shift_direction(good_raw, "raw", require_shift=True), 2)
+        self.assertEqual(c.verify_place_shift_direction(good_spoken, "spoken", require_shift=True), 2)
+        c.verify_speech(good_raw, good_spoken, "place shift speech")
+
+        # Original PV-02 clauses (isolated so each detector path is verified),
+        # reversed start/destination, wrong multiplier, digit-value mismatch and
+        # reversed named places must all fail.
+        old_between = (
+            "Between **$7{,}352$** ($7{,}000$) and **$1{,}748$** ($700$), the $7$ moves $1$ step left, "
+            "so its value is **$10$ times** as great."
+        )
+        old_named = "Moving $2$ steps left (thousands vs tens) makes it **$100$ times** as great."
+        reversed_form = (
+            "In **$7{,}352$**, the $7$ is worth **$7{,}000$**. In **$1{,}748$**, the $7$ is one place farther left. "
+            "Now it is worth **$700$**, **$10$ times** as much."
+        )
+        wrong_mult = (
+            "In **$1{,}748$**, the $7$ is worth **$700$**. In **$7{,}352$**, the $7$ is one place farther left. "
+            "Now it is worth **$7{,}000$**, **$100$ times** as much."
+        )
+        wrong_digit_val = (
+            "In **$1{,}748$**, the $7$ is worth **$70$**. In **$7{,}352$**, the $7$ is one place farther left. "
+            "Now it is worth **$700$**, **$10$ times** as much."
+        )
+        reversed_named = "Moving $2$ steps left (from thousands to tens) makes it **$100$ times** as great."
+        for bad in (old_between, old_named, reversed_form, wrong_mult, wrong_digit_val, reversed_named):
+            with self.assertRaises(ValueError, msg=bad):
+                c.verify_place_shift_direction(bad, "negative")
+        two_named_only = (
+            "Moving $1$ step left (from hundreds to thousands) makes it **$10$ times** as great. "
+            "Moving $2$ steps left (from tens to thousands) makes it **$100$ times** as great."
+        )
+        two_number_only = (
+            "In **$1{,}748$**, the $7$ is worth **$700$**. In **$7{,}352$**, the $7$ is one place farther left. "
+            "Now it is worth **$7{,}000$**, **$10$ times** as much. "
+            "In **$1{,}234$**, the $2$ is worth **$200$**. In **$2{,}519$**, the $2$ is one place farther left. "
+            "Now it is worth **$2{,}000$**, **$10$ times** as much."
+        )
+        for incomplete in ("No shift statement here.", two_named_only, two_number_only):
+            with self.assertRaises(ValueError, msg=incomplete):
+                c.verify_place_shift_direction(incomplete, "incomplete", require_shift=True)
+
     def test_frontend_must_execute_named_controls(self):
         results = []
         for file, (n, *titles) in j.frontend.SUITES.items():
