@@ -2809,6 +2809,9 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			}
 			fresh = append(fresh, p)
 		}
+		fresh = g4DiversifyPracticeBatch(fresh, count)
+	} else if s.grade4 && focus == "" && len(candidates) > 1 {
+		fresh = g4DiversifyPracticeBatch(candidates, count)
 	} else {
 		limit := min(count, len(candidates))
 		fresh = candidates[:limit]

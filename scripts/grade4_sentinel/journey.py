@@ -88,6 +88,7 @@ GROUPS = {
         "FourDigitKP4RoundingConsistency", "LessonStateRecoverySupportAndRegroupFocus",
         "PracticeDecisionRecoverySentinel", "RemainderContrastSentinel",
         "GraphSkillDemandAndRecoverySentinel", "PlacementLevels", "PlacementAccelerationSentinel",
+        "EightProfileAdaptiveEfficiencySentinel",
         "ParentGuidanceMatchesLiveResumeAndPlacementReconciliation", "ExperienceSprintParentInsightAndReviewCap",
         "ParentMCMissShowsSelectedOptionText",
         "BlindHouseholdRecoveryAndReportIdentity", "BlindReviewLessonBatchAndMetadataGuards",

@@ -3721,9 +3721,9 @@ func (e *Engine) SubmitDiagnosticDontKnow(s *diagnostic.Session, conceptID strin
 }
 
 // maybeExpandGrade4UpperPlacement uses remaining compact-placement capacity to
-// probe upper Grade 4 anchors on strands where the learner cleared the initial
-// mid-tier anchors cleanly and fluently. Struggling or severely slow strands
-// are never expanded.
+// probe the Grade 3 division gateway (arith.div.basic) when the learner clears
+// the initial arithmetic anchors cleanly and fluently. Struggling or severely
+// slow learners are never expanded.
 func (e *Engine) maybeExpandGrade4UpperPlacement(s *diagnostic.Session, studentID string) {
 	if !e.grade4 || s == nil || s.UpperExpanded() || e.planner == nil || !concepts.HasGrade4Catalog(e.dag) {
 		return
@@ -3773,17 +3773,12 @@ func (e *Engine) maybeExpandGrade4UpperPlacement(s *diagnostic.Session, studentI
 		return st != nil && st.total >= 2 && st.misses == 0 && st.slow == 0
 	}
 	arithClean := cleanFluent("arith.mult.double") && cleanFluent("arith.sub.zeros")
-	roundClean := cleanFluent("arith.round.thousands")
-	fracClean := cleanFluent("frac.ops.compare")
 	var extra []string
 	if arithClean {
-		extra = append(extra, "arith.div.remainder", "arith.mult.area_model")
-	}
-	if fracClean {
-		extra = append(extra, "frac.add.same")
-	}
-	if arithClean && roundClean && fracClean {
-		extra = append(extra, "geo.basic.angles")
+		// Probe Grade 3 division readiness at upper difficulty so fluent
+		// learners bypass elementary division facts (div.concept, div.basic)
+		// without skipping Core Grade 4 standards on a single placement item.
+		extra = append(extra, "arith.div.basic")
 	}
 	if len(extra) == 0 {
 		s.MarkUpperExpanded()

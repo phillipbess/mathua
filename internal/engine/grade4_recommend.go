@@ -17,15 +17,19 @@ func (e *Engine) grade4NewPriorityBonus(progress map[string]*storage.ConceptProg
 		return nil
 	}
 	placementClearedCore := 0
+	masteredCore := 0
 	for cid, p := range progress {
-		if p == nil || !p.PlacementSeeded || !concepts.IsGrade4Core(cid) {
+		if p == nil || !concepts.IsGrade4Core(cid) {
 			continue
 		}
-		if (p.Status == string(mastery.StatusPracticing) || p.Status == string(mastery.StatusMastered)) && p.WeaknessScore < 0.2 {
+		if !p.PlacementSeeded && p.Status == string(mastery.StatusMastered) {
+			masteredCore++
+		}
+		if p.PlacementSeeded && (p.Status == string(mastery.StatusPracticing) || p.Status == string(mastery.StatusMastered)) && p.WeaknessScore < 0.2 {
 			placementClearedCore++
 		}
 	}
-	if placementClearedCore < 3 {
+	if placementClearedCore < 3 || masteredCore >= 3 {
 		return nil
 	}
 	bonus := make(map[string]float64)

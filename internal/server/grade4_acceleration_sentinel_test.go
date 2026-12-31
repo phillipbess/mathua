@@ -148,18 +148,15 @@ func checkAdvancedAccelProfile(t *testing.T) {
 	h, restart := openAccelFixture(t)
 	tok, id := quizGuest(t, h.mux)
 	who := restartIdentity{ID: id, Token: tok}
-	h, tr := runGrade4AccelPlacement(t, h, restart, who, 9, func(_, _ string, _ int) (bool, float64) {
+	h, tr := runGrade4AccelPlacement(t, h, restart, who, 8, func(_, _ string, _ int) (bool, float64) {
 		return true, 4.0
 	})
 	if tr.probes <= 8 || tr.probes > 12 {
-		t.Fatalf("advanced learner should explore upper Grade 4 anchors within 12-probe compact budget, got %d probes: %v",
+		t.Fatalf("advanced learner should explore upper readiness gateway within 12-probe compact budget, got %d probes: %v",
 			tr.probes, tr.probeOrder)
 	}
-	upperAnchors := []string{"arith.div.remainder", "arith.mult.area_model", "frac.add.same", "geo.basic.angles"}
-	for _, cid := range upperAnchors {
-		if !tr.probedConcepts[cid] {
-			t.Fatalf("expected advanced placement to probe %s: %v", cid, tr.probeOrder)
-		}
+	if !tr.probedConcepts["arith.div.basic"] {
+		t.Fatalf("expected advanced placement to probe Grade 3 division gateway arith.div.basic: %v", tr.probeOrder)
 	}
 	if tr.firstNextCID == "" || !concepts.IsGrade4Core(tr.firstNextCID) || tr.unnecessary != 0 {
 		t.Fatalf("advanced learner must start on core Grade 4 with zero foundational detours, got %q (%v)",
@@ -169,13 +166,16 @@ func checkAdvancedAccelProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, cid := range upperAnchors {
+	for _, cid := range []string{"arith.sub.zeros", "arith.round.thousands", "frac.ops.compare"} {
 		p := prog[cid]
 		if p == nil || !p.PlacementSeeded || p.Status != string(mastery.StatusPracticing) || p.NextReviewDue == nil {
-			t.Fatalf("expanded upper core anchor %s must schedule delayed confirmation review, got %+v", cid, p)
+			t.Fatalf("cleared core anchor %s must schedule delayed confirmation review, got %+v", cid, p)
 		}
 	}
-	for _, inferred := range []string{"arith.div.basic", "arith.div.concept", "arith.add.double"} {
+	if pDiv := prog["arith.div.basic"]; pDiv == nil || !pDiv.PlacementSeeded || pDiv.Status != string(mastery.StatusPracticing) {
+		t.Fatalf("cleared division gateway arith.div.basic must be placement-seeded PRACTICING, got %+v", pDiv)
+	}
+	for _, inferred := range []string{"arith.div.concept", "arith.add.double"} {
 		p := prog[inferred]
 		if p == nil || !p.PlacementSeeded || !p.IsProvisional || p.Status == string(mastery.StatusMastered) {
 			t.Fatalf("inferred ancestor %s must be provisional non-mastered PRACTICING, got %+v", inferred, p)
@@ -199,11 +199,8 @@ func checkUnevenAccelProfile(t *testing.T) {
 		}
 		return true, 4.0
 	})
-	if !tr.probedConcepts["arith.div.remainder"] && !tr.probedConcepts["arith.mult.area_model"] {
-		t.Fatalf("uneven learner with fluent arithmetic should still probe upper arithmetic, got %v", tr.probeOrder)
-	}
-	if tr.probedConcepts["frac.add.same"] {
-		t.Fatalf("uneven learner with weak fractions must not expand upper fraction anchors, got %v", tr.probeOrder)
+	if !tr.probedConcepts["arith.div.basic"] {
+		t.Fatalf("uneven learner with fluent arithmetic should still probe division gateway arith.div.basic, got %v", tr.probeOrder)
 	}
 	if len(tr.firstNextCID) < 5 || tr.firstNextCID[:5] != "frac." {
 		t.Fatalf("uneven learner with weak fractions should receive fraction instruction first, got %q (%v)",
@@ -229,8 +226,8 @@ func checkWeakFluencyProfile(t *testing.T) {
 				}
 				return true, 4.0
 			})
-			if tr.probedConcepts["arith.div.remainder"] || tr.probedConcepts["arith.mult.area_model"] {
-				t.Fatalf("severely slow arithmetic fluency must not expand upper fluency anchors, got %v", tr.probeOrder)
+			if tr.probedConcepts["arith.div.basic"] {
+				t.Fatalf("severely slow arithmetic fluency must not expand division gateway, got %v", tr.probeOrder)
 			}
 			prog, err := h.app.repo.GetAllProgress(who.ID)
 			if err != nil {
@@ -280,10 +277,8 @@ func checkCarelessAndStrugglingProfiles(t *testing.T) {
 		_, tr := runGrade4AccelPlacement(t, h, restart, who, 0, func(_, _ string, _ int) (bool, float64) {
 			return false, 6.0
 		})
-		for _, upper := range []string{"arith.div.remainder", "arith.mult.area_model", "frac.add.same", "geo.basic.angles"} {
-			if tr.probedConcepts[upper] {
-				t.Fatalf("struggling learner must never receive upper expansion probe %s: %v", upper, tr.probeOrder)
-			}
+		if tr.probedConcepts["arith.div.basic"] {
+			t.Fatalf("struggling learner must never receive upper division gateway probe: %v", tr.probeOrder)
 		}
 		if tr.firstNextCID == "" || concepts.IsGrade4Core(tr.firstNextCID) {
 			t.Fatalf("struggling learner should start on foundational support, got %q (%v)",
@@ -371,8 +366,8 @@ func checkRetryPreservesExpandedBeliefsAndFlagOff(t *testing.T) {
 			ansRaw := familyRequest(t, h, who, http.MethodPost, "/api/goal/diagnostic/answer", string(payload), http.StatusOK)
 			_ = json.Unmarshal([]byte(ansRaw), &cur)
 		}
-		if probes == 0 || probed["arith.div.remainder"] || probed["geo.basic.angles"] {
-			t.Fatalf("flag-off diagnostic must not expand Grade 4 upper anchors: probes=%d probed=%v", probes, probed)
+		if probes == 0 || probed["arith.div.basic"] || probed["arith.div.remainder"] || probed["geo.basic.angles"] {
+			t.Fatalf("flag-off diagnostic must not expand Grade 4 upper gateway probes: probes=%d probed=%v", probes, probed)
 		}
 	})
 }
