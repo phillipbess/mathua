@@ -1772,6 +1772,7 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 		difficulty:     difficultyOrNil(sessionFields.questionDifficulty),
 		kpOrdinal:      sessionFields.kpOrdinal,
 		review:         sessionFields.isReview,
+		assisted:       isScaffold,
 		source:         sourceForTask(sessionFields.isReview),
 	}
 	// Capture mastery before the transition mutates the row, so the effort
@@ -2884,7 +2885,7 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 		TopicSpeed:                topicSpeed,
 		XPAmount:                  xp,
 		XPReason:                  xpReasonForOperation(ga.operation),
-		Effects:                   e.studyEffectsForDemand(ga.source, conceptID, ga.attemptID, gr.Correct, halted, remedial, ga.skillDemand, ga.hasSkillDemand, implicated, scopedRecovery),
+		Effects:                   e.studyEffectsForDemand(ga.source, conceptID, ga.attemptID, gr.Correct, ga.assisted, halted, remedial, ga.skillDemand, ga.hasSkillDemand, implicated, scopedRecovery),
 	})
 	if err != nil {
 		return nil, err
@@ -3695,6 +3696,11 @@ func (e *Engine) SubmitDiagnosticAnswerTimed(s *diagnostic.Session, conceptID st
 	s.Lock()
 	studentID = s.StudentID
 	s.Unlock()
+	if e.grade4 && elapsed == 0 {
+		// Unmeasured/missing elapsed time uses neutral timing evidence
+		// (neither an unearned speed bonus nor a slow penalty).
+		elapsed = -2
+	}
 	e.diag.RecordAnswerTimed(s, conceptID, correct, elapsed, e.accommodatedThreshold(studentID, timeThresh))
 }
 
@@ -4964,7 +4970,8 @@ type gradedAttempt struct {
 	// review is true only when this answer came from the spaced-review path.
 	// Practice, mastery checks and timed quizzes are mastery evidence, but
 	// they must not move the FSRS clock or create a review event.
-	review bool
+	review   bool
+	assisted bool
 	// source is the stored attempt source: practice, review, quiz and so on.
 	// FIRe credit is only allocated from a qualifying practice attempt.
 	source string
@@ -5312,7 +5319,7 @@ func (e *Engine) allocateImplicitCredit(o gradedAttempt) {
 }
 
 func (e *Engine) allocateImplicitCreditErr(o gradedAttempt) error {
-	if e.fireMode == fire.Off || !o.correct || e.dag == nil {
+	if e.fireMode == fire.Off || !o.correct || o.assisted || e.dag == nil {
 		return nil
 	}
 	// Only a persisted practice attempt may create credit. A mastery check,

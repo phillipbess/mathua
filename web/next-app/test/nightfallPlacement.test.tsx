@@ -1484,6 +1484,66 @@ describe('Nightfall Grade 4 starting check on /onboard', () => {
     expect(screen.getByRole('button', { name: 'Begin' })).toBeInTheDocument()
   })
 
+  it('excludes hidden-tab time and transport retry delay from Starting Check elapsed while preserving visible slow timing', async () => {
+    let now = 1_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    let visState: DocumentVisibilityState = 'visible'
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visState)
+
+    const q1 = {
+      session_id: 'time-sess', concept_id: 'arith.add.single', question: '4 + 5 = ?',
+      grading_type: 'numeric', work_id: 't-1', done: false,
+    }
+    const q2 = { ...q1, question: '6 + 7 = ?', work_id: 't-2', progress: { answered: 1, probe_budget: 20 } }
+    const q3 = { ...q1, question: '8 + 3 = ?', work_id: 't-3', progress: { answered: 2, probe_budget: 20 } }
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce(q1 as never)
+    vi.mocked(api.submitGoalAnswer)
+      .mockResolvedValueOnce({ ...q2, correct: true, feedback: 'Correct!' } as never)
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ ...q3, correct: true, feedback: 'Correct!' } as never)
+      .mockResolvedValueOnce({ ...q3, done: true, correct: true, feedback: 'Correct!' } as never)
+    vi.mocked(api.getGoalPlan).mockResolvedValueOnce({ session_id: 'time-sess', concepts: [] } as never)
+
+    render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+    await screen.findByText('4 + 5 = ?')
+
+    // 2s active, 120s hidden tab, 2s active -> elapsed must be ~4s, not 124s.
+    now += 2000
+    visState = 'hidden'
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    now += 120_000
+    visState = 'visible'
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    now += 2000
+    typeAnswer(await findAnswerField(), '9')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    await screen.findByText('Correct!')
+    expect(vi.mocked(api.submitGoalAnswer).mock.calls[0]?.[3]).toBeCloseTo(4, 1)
+
+    // Advance to q2: 6s active then transport failure; Retry after 60s keeps original 6s elapsed.
+    fireEvent.click(screen.getByRole('button', { name: 'Next →' }))
+    await screen.findByText('6 + 7 = ?')
+    now += 6000
+    typeAnswer(await findAnswerField(), '13')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    const retryBtn = await screen.findByRole('button', { name: 'Retry' })
+    now += 60_000
+    fireEvent.click(retryBtn)
+    await screen.findByText('Correct!')
+    expect(vi.mocked(api.submitGoalAnswer).mock.calls[1]?.[3]).toBeCloseTo(6, 1)
+    expect(vi.mocked(api.submitGoalAnswer).mock.calls[2]?.[3]).toBeCloseTo(6, 1)
+
+    // Visible slow control (no tab hide): 15s visible reports 15s accurately.
+    fireEvent.click(screen.getByRole('button', { name: 'Next →' }))
+    await screen.findByText('8 + 3 = ?')
+    now += 15_000
+    typeAnswer(await findAnswerField(), '11')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    await waitFor(() => expect(api.submitGoalAnswer).toHaveBeenCalledTimes(4))
+    expect(vi.mocked(api.submitGoalAnswer).mock.calls[3]?.[3]).toBeCloseTo(15, 1)
+  })
+
   it('keeps generic Mathua onboard unchanged when MATHUA_GRADE4 is not 1', async () => {
     process.env.MATHUA_GRADE4 = '0'
     render(<OnboardPage />)

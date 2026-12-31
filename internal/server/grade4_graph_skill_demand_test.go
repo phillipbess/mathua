@@ -16,6 +16,7 @@ import (
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/diagnostic"
 	"github.com/chuma-beep/mathua/internal/engine"
+	"github.com/chuma-beep/mathua/internal/fire"
 	"github.com/chuma-beep/mathua/internal/generator"
 	genall "github.com/chuma-beep/mathua/internal/generator/all"
 	"github.com/chuma-beep/mathua/internal/repetition"
@@ -2166,5 +2167,138 @@ func TestGrade4GraphSkillDemandAndRecoverySentinel(t *testing.T) {
 				t.Fatal("6x6 miss control wrongly suppressed lower-tier practice openers")
 			}
 		})
+	})
+
+	// G3: Shadow FIRe isolation, matched FIRe-off vs FIRe-shadow live parity and assisted-answer exclusion.
+	t.Run("G3_shadow_fire_parity_and_assisted_isolation", func(t *testing.T) {
+		duePast := time.Now().UTC().AddDate(0, 0, -2).Truncate(time.Second)
+		runMatched := func(mode fire.Mode) (status string, streak, attempts int, due string, litStars int, primaryCID string, shadowCarry int64, shadowDouble int64) {
+			t.Helper()
+			h, reopen := durableFixture(t, true)
+			engine.WithFIReMode(mode)(h.app.eng)
+			who := decisionLearner(t, h, "arith.add.triple")
+			other := decisionLearner(t, h, "arith.add.triple")
+			for _, st := range []restartIdentity{who, other} {
+				if err := h.db.UpsertProgress(&storage.ConceptProgress{
+					StudentID: st.ID, ConceptID: "arith.add.carry", Status: "MASTERED",
+					Streak: 3, Attempts: 4, NextReviewDue: &duePast, SM2EFactor: 2.5,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// 1. Trade sum 278 + 145 (direct credit to carry) + duplicate submission replay (must credit once).
+			d := 0.5
+			tradeQ := `\(278 + 145 = ?\)`
+			noTradeQ := `\(231 + 145 = ?\)`
+			h.app.eng.SetStudyAnchorBatch(who.ID, "arith.add.triple", map[string]engine.Anchor{
+				tradeQ:   {Answer: "423", Explanation: "423", Difficulty: &d, SkillDemand: []string{"arith.add.carry"}, HasSkillDemand: true},
+				noTradeQ: {Answer: "376", Explanation: "376", Difficulty: &d, SkillDemand: []string{"arith.add.double"}, HasSkillDemand: true},
+			})
+			submitStudyJSON(t, h, who, "arith.add.triple", tradeQ, "423", "g3-trade-1", 1)
+			submitStudyJSON(t, h, who, "arith.add.triple", tradeQ, "423", "g3-trade-1", 1) // duplicate replay
+			submitStudyJSON(t, h, who, "arith.add.triple", noTradeQ, "376", "g3-notrade-1", 1)
+			submitStudyJSON(t, h, who, "arith.add.triple", tradeQ, "400", "g3-miss-1", 1) // explicit miss -> zero credit
+
+			h = reopen()
+			engine.WithFIReMode(mode)(h.app.eng)
+			if err := h.app.eng.ProcessStudyEffects(who.ID, 50); err != nil {
+				t.Fatal(err)
+			}
+			// Dry run must never move a live due date.
+			if _, err := h.app.eng.FIReDryRun(time.Now().UTC()); err != nil {
+				t.Fatal(err)
+			}
+			// Two-learner isolation: other learner must have zero credit from who.
+			if accOther, _ := h.db.AccountOf(other.ID, "arith.add.carry", 0); accOther.RetainedUnits != 0 {
+				t.Fatalf("mode=%s cross-learner spillover: other got %d units", mode, accOther.RetainedUnits)
+			}
+			pCarry, _ := h.db.GetProgress(who.ID, "arith.add.carry")
+			if pCarry == nil || pCarry.NextReviewDue == nil || pCarry.NextReviewDue.Unix() != duePast.Unix() {
+				t.Fatalf("mode=%s shadow FIRe mutated live due date: got %+v want %v", mode, pCarry, duePast)
+			}
+			pTriple, _ := h.db.GetProgress(who.ID, "arith.add.triple")
+			sky, err := h.app.buildGrade4Sky(who.ID, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, prim := grade4Home(t, h, who)
+			accCarry, _ := h.db.AccountOf(who.ID, "arith.add.carry", 0)
+			accDouble, _ := h.db.AccountOf(who.ID, "arith.add.double", 0)
+			return pTriple.Status, pTriple.Streak, pTriple.Attempts, pCarry.NextReviewDue.UTC().Format(time.RFC3339), sky.LitStars, prim.ConceptID, accCarry.RetainedUnits, accDouble.RetainedUnits
+		}
+		offStatus, offStreak, offAtt, offDue, offStars, offNext, offCarry, offDouble := runMatched(fire.Off)
+		shStatus, shStreak, shAtt, shDue, shStars, shNext, shCarry, shDouble := runMatched(fire.Shadow)
+		if offStatus != shStatus || offStreak != shStreak || offAtt != shAtt || offDue != shDue || offStars != shStars || offNext != shNext {
+			t.Fatalf("FIRe off vs shadow live parity diverged: off=(%s,%d,%d,%s,%d,%s) shadow=(%s,%d,%d,%s,%d,%s)",
+				offStatus, offStreak, offAtt, offDue, offStars, offNext, shStatus, shStreak, shAtt, shDue, shStars, shNext)
+		}
+		if offCarry != 0 || offDouble != 0 {
+			t.Fatalf("fire.Off allocated shadow units: carry=%d double=%d", offCarry, offDouble)
+		}
+		if shCarry != engine.Grade4ShadowUnitPerSkill || shDouble != engine.Grade4ShadowUnitPerSkill {
+			t.Fatalf("fire.Shadow expected exact 1x quarter unit each (carry=%d double=%d, want %d)", shCarry, shDouble, engine.Grade4ShadowUnitPerSkill)
+		}
+	})
+
+	// G4: Fluency timing audit: missing/zero elapsed uses neutral timing (no false fast bonus
+	// or slow penalty), slow correct stays mathematically correct, fast wrong/dont_know never
+	// get speed bonuses and extra_time accommodations are respected.
+	t.Run("G4_fluency_timing_neutral_and_accommodations", func(t *testing.T) {
+		h, _ := durableFixture(t, true)
+		dag := h.app.eng.GetDAG()
+		reg := h.app.eng.GetGeneratorRegistry()
+		const target = "arith.add.single"
+		runOne := func(elapsed float64, correct, dontKnow bool, extraTime float64) (belief float64, fast bool) {
+			st, err := h.db.CreateStudent("Timing-Learner")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if extraTime > 1.0 {
+				if err := h.db.UpdateSettings(st.ID, fmt.Sprintf(`{"time_multiplier":%.1f}`, extraTime)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			diagEng := diagnostic.NewEngine(dag, reg)
+			sess := diagEng.StartWithPathFocus(dag.Order(), []string{target})
+			sess.StudentID = st.ID
+			if dontKnow {
+				h.app.eng.SubmitDiagnosticDontKnow(sess, target, elapsed, 10.0)
+			} else {
+				h.app.eng.SubmitDiagnosticAnswerTimed(sess, target, correct, elapsed, 10.0)
+			}
+			sess.Lock()
+			last := sess.Attempts[len(sess.Attempts)-1]
+			sess.Unlock()
+			if !dontKnow && last.Correct != correct {
+				t.Fatalf("correctness altered by elapsed=%v: got %v want %v", elapsed, last.Correct, correct)
+			}
+			return sess.Belief(target), last.Fast
+		}
+		fastB, fastFlag := runOne(2.0, true, false, 1.0)
+		zeroB, zeroFlag := runOne(0.0, true, false, 1.0)
+		neutralB, neutralFlag := runOne(-2.0, true, false, 1.0)
+		slowB, slowFlag := runOne(45.0, true, false, 1.0)
+		accomB, _ := runOne(25.0, true, false, 2.0)
+		plain25B, _ := runOne(25.0, true, false, 1.0)
+		fastWrongB, _ := runOne(2.0, false, false, 1.0)
+		slowWrongB, _ := runOne(45.0, false, false, 1.0)
+		dkB, dkFlag := runOne(2.0, false, true, 1.0)
+
+		if !fastFlag || slowFlag {
+			t.Fatalf("expected fast=true at 2s (%v) and fast=false at 45s (%v)", fastFlag, slowFlag)
+		}
+		if zeroFlag || neutralFlag || math.Abs(zeroB-neutralB) > 1e-9 {
+			t.Fatalf("missing/zero elapsed must use neutral timing (no false fast bonus): zero=(b=%.4f fast=%v) neutral=(b=%.4f fast=%v)",
+				zeroB, zeroFlag, neutralB, neutralFlag)
+		}
+		if !(fastB > zeroB && zeroB > slowB) {
+			t.Fatalf("expected fastB (%.4f) > neutral/zeroB (%.4f) > slowB (%.4f)", fastB, zeroB, slowB)
+		}
+		if accomB <= plain25B {
+			t.Fatalf("2x extra_time accommodation did not protect 25s answer: accom=%.4f plain=%.4f", accomB, plain25B)
+		}
+		if math.Abs(fastWrongB-slowWrongB) > 1e-9 || dkFlag || math.Abs(dkB-slowWrongB) > 1e-9 {
+			t.Fatalf("wrong or dont_know answer altered by speed: fastWrong=%.4f slowWrong=%.4f dk=(%.4f fast=%v)", fastWrongB, slowWrongB, dkB, dkFlag)
+		}
 	})
 }

@@ -405,6 +405,37 @@ export default function OnboardPage() {
     elapsed?: number
   }>({ action: 'answer', dontKnow: false })
   const questionShownAt = useRef<number | null>(null)
+  const hiddenSinceRef = useRef<number | null>(null)
+  const hiddenMsRef = useRef<number>(0)
+
+  function resetQuestionTimer() {
+    const now = Date.now()
+    questionShownAt.current = now
+    hiddenMsRef.current = 0
+    hiddenSinceRef.current = typeof document !== 'undefined' && document.visibilityState === 'hidden' ? now : null
+  }
+
+  function activeElapsedSeconds(): number {
+    const now = Date.now()
+    const shown = questionShownAt.current ?? now
+    const extraHidden = hiddenSinceRef.current != null ? Math.max(0, now - hiddenSinceRef.current) : 0
+    const activeMs = Math.max(0, now - shown - hiddenMsRef.current - extraHidden)
+    return Math.max(0.5, activeMs / 1000)
+  }
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        if (hiddenSinceRef.current == null) hiddenSinceRef.current = Date.now()
+      } else if (hiddenSinceRef.current != null) {
+        hiddenMsRef.current += Math.max(0, Date.now() - hiddenSinceRef.current)
+        hiddenSinceRef.current = null
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [])
   const [conceptName, setConceptName] = useState('')
   const [questionCount, setQuestionCount] = useState(0)
   const [progress, setProgress] = useState<DiagnosticProgress | null>(null)
@@ -582,7 +613,7 @@ export default function OnboardPage() {
     setHasPaused(true)
     setQuestion(res.question || '')
     conceptId.current = res.concept_id || ''
-    questionShownAt.current = Date.now()
+    resetQuestionTimer()
     setConceptName(res.concept_name || '')
     setAnswerFormat(formatForQuestion(res))
     setQuestionCount((res.progress?.answered ?? 0) + 1)
@@ -812,7 +843,7 @@ export default function OnboardPage() {
         setResumeApplied(false)
         setQuestion(nextQuestion)
         conceptId.current = nextConceptId
-        questionShownAt.current = Date.now()
+        resetQuestionTimer()
         setConceptName(data.concept_name || '')
         setAnswerFormat(formatForQuestion(data))
         if (data.progress) {
@@ -892,7 +923,7 @@ export default function OnboardPage() {
       sessionId.current = sid
       setQuestion(data.question || '')
       conceptId.current = data.concept_id || ''
-      questionShownAt.current = Date.now()
+      resetQuestionTimer()
       setConceptName(data.concept_name || '')
       setAnswerFormat(formatForQuestion(data))
       if (data.progress) {
@@ -961,7 +992,7 @@ export default function OnboardPage() {
     setSubmitError(null)
     try {
       const answer = dontKnow ? '' : answerInput.trim()
-      const elapsed = originalTime ?? Math.max(0.5, (Date.now() - (questionShownAt.current ?? Date.now())) / 1000)
+      const elapsed = originalTime ?? activeElapsedSeconds()
       lastAttempt.current = { action: 'answer', dontKnow, elapsed }
       const data = await submitGoalAnswer(reqSid, conceptId.current, answer, elapsed, dontKnow, ...probeArgs())
       if (isFamily && (sessionId.current !== reqSid || isStaleFamilySession(reqOwner, reqSid))) return
@@ -1143,7 +1174,7 @@ export default function OnboardPage() {
   function applyQuestion(question: string, cid: string, name: string, format: AnswerFormat) {
     setQuestion(question)
     conceptId.current = cid
-    questionShownAt.current = Date.now()
+    resetQuestionTimer()
     setConceptName(name)
     setAnswerFormat(format)
     setQuestionCount(prev => prev + 1)
@@ -1184,7 +1215,7 @@ export default function OnboardPage() {
       pendingNext.current = null
       setQuestion(data.question || '')
       conceptId.current = data.concept_id || ''
-      questionShownAt.current = Date.now()
+      resetQuestionTimer()
       setConceptName(data.concept_name || '')
       setAnswerFormat(formatForQuestion(data))
       if (data.progress) {

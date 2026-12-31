@@ -28,6 +28,7 @@ type studyEffectPayload struct {
 	ImplicatedPrereqs []string `json:"implicated_prereqs,omitempty"`
 	ScopedRecovery    bool     `json:"scoped_recovery,omitempty"`
 	Correct           bool     `json:"correct"`
+	Assisted          bool     `json:"assisted,omitempty"`
 	Source            string   `json:"source,omitempty"`
 }
 
@@ -44,10 +45,10 @@ func studyEffectJSON(p studyEffectPayload) string {
 // apply it. The rows are written in the same transaction as the answer, so a
 // crash after commit leaves durable work instead of a log line.
 func (e *Engine) studyEffectsFor(source, conceptID, attemptID string, correct, halted bool, remedial []string) []storage.StudyEffectInput {
-	return e.studyEffectsForDemand(source, conceptID, attemptID, correct, halted, remedial, nil, false, nil, false)
+	return e.studyEffectsForDemand(source, conceptID, attemptID, correct, false, halted, remedial, nil, false, nil, false)
 }
 
-func (e *Engine) studyEffectsForDemand(source, conceptID, attemptID string, correct, halted bool, remedial []string, skillDemand []string, hasSkillDemand bool, implicatedPrereqs []string, scopedRecovery bool) []storage.StudyEffectInput {
+func (e *Engine) studyEffectsForDemand(source, conceptID, attemptID string, correct, assisted, halted bool, remedial []string, skillDemand []string, hasSkillDemand bool, implicatedPrereqs []string, scopedRecovery bool) []storage.StudyEffectInput {
 	effects := []storage.StudyEffectInput{
 		{Effect: studyEffectPropagateWeakness},
 	}
@@ -60,6 +61,7 @@ func (e *Engine) studyEffectsForDemand(source, conceptID, attemptID string, corr
 				SkillDemand:    skillDemand,
 				HasSkillDemand: hasSkillDemand,
 				Correct:        correct,
+				Assisted:       assisted,
 				Source:         source,
 			}),
 		})
@@ -222,6 +224,7 @@ func (e *Engine) applyStudyEffect(effect storage.StudyAnswerEffect) error {
 			conceptID:      p.ConceptID,
 			attemptID:      p.AttemptID,
 			correct:        p.Correct,
+			assisted:       p.Assisted,
 			source:         source,
 			skillDemand:    p.SkillDemand,
 			hasSkillDemand: p.HasSkillDemand,

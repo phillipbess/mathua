@@ -135,6 +135,50 @@ func TestFIReActiveRejectsFallbackSourceAndOutsideCohort(t *testing.T) {
 	}
 }
 
+func TestFIReShadowExcludesAssistedOutboxAndScaffoldAttempts(t *testing.T) {
+	e, repo := fireEngine(t)
+	e.fireMode = fire.Shadow
+	e.fireConfig.Mode = fire.Shadow
+	st, err := e.CreateStudent("assisted learner")
+	if err != nil {
+		t.Fatalf("create student: %v", err)
+	}
+	// 1. Outbox producer studyEffectsForDemand threads Assisted=true into studyEffectPayload
+	// and applyStudyEffect allocates zero shadow units when Assisted is true.
+	effects := e.studyEffectsForDemand("practice", "adv", "att-assisted-1", true, true, false, nil, []string{"prereq"}, true, nil, false)
+	sawImplicit := false
+	for _, ef := range effects {
+		if ef.Effect == studyEffectImplicitCredit {
+			sawImplicit = true
+			if err := e.applyStudyEffect(storage.StudyAnswerEffect{
+				StudentID: st.ID, Effect: ef.Effect, PayloadJSON: ef.PayloadJSON,
+			}); err != nil {
+				t.Fatalf("apply assisted effect: %v", err)
+			}
+		}
+	}
+	if !sawImplicit {
+		t.Fatal("expected studyEffectImplicitCredit in shadow mode")
+	}
+	if acc, _ := repo.(storage.CreditStore).AccountOf(st.ID, "prereq", 0); acc.RetainedUnits != 0 {
+		t.Fatalf("assisted outbox effect banked %d units, want 0", acc.RetainedUnits)
+	}
+	// 2. Unassisted control through the exact same outbox path banks credit cleanly.
+	unassisted := e.studyEffectsForDemand("practice", "adv", "att-unassisted-1", true, false, false, nil, []string{"prereq"}, true, nil, false)
+	for _, ef := range unassisted {
+		if ef.Effect == studyEffectImplicitCredit {
+			if err := e.applyStudyEffect(storage.StudyAnswerEffect{
+				StudentID: st.ID, Effect: ef.Effect, PayloadJSON: ef.PayloadJSON,
+			}); err != nil {
+				t.Fatalf("apply unassisted effect: %v", err)
+			}
+		}
+	}
+	if acc, _ := repo.(storage.CreditStore).AccountOf(st.ID, "prereq", 0); acc.RetainedUnits == 0 {
+		t.Fatal("unassisted control failed to bank shadow units")
+	}
+}
+
 func TestFIReActiveDoesNotStarveADueTargetBehindFutureTargets(t *testing.T) {
 	e, repo := fireEngine(t)
 	st, err := e.CreateStudent("starved learner")
