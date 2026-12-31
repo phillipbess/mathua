@@ -1340,17 +1340,74 @@ def short_round_contrast_and_reload(browser, base, db, wire):
                 require(gm is not None and (int(gm.group(1)), int(gm.group(2))) != q1_pair,
                         f"live grouping numeric repeated excluded Section 1 fact {q1_pair}: {q['question']}")
 
+        # 3. Place value to thousands assessment-to-practice handoff (PV-01):
+        # a missed tens-digit quiz item opens Learn (with no injected focus) on
+        # a fresh different tens-digit number, survives reload, then contrasts
+        # with thousands on place_contrast and advances to Section 2.
+        pv_cid = "arith.place.thousands"
+        pv_missed_q = "In the number 1,297, what is the value of the digit 9?"
+        pv_ts = (dt.datetime.now().astimezone() - dt.timedelta(minutes=2)).isoformat(timespec="seconds")
+        with closing(sqlite3.connect(db)) as c, c:
+            row = c.execute("select session_id from attempts where student_id=? limit 1", (uid,)).fetchone()
+            require(row is not None, "missing prior session for PV-01 quiz attempt")
+            c.execute("""INSERT INTO attempts
+                (session_id, student_id, concept_id, answer, expected,
+                 correct, elapsed_seconds, timestamp, question, source, explanation, difficulty)
+                VALUES (?, ?, ?, '9', '90', 0, 5, ?, ?, 'quiz',
+                 'In 1,297, the digit 9 sits in the tens place, so its value is 9 x 10 = 90.', 0.4)""",
+                (row[0], uid, pv_cid, pv_ts, pv_missed_q))
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{pv_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["1"]) as got_pv_open:
+            page.goto(base + "/learn?concept=" + pv_cid)
+        require(got_pv_open.value.status == 200, "PV-01 initial practice request refused")
+        require("focus" not in parse_qs(urlsplit(got_pv_open.value.url).query),
+                f"PV-01 opener unexpectedly injected focus: {got_pv_open.value.url}")
+        pv_first = got_pv_open.value.json()["questions"][0]["question"]
+        mp1 = re.search(r"In the number ([\d,]+), what is the value of the digit (\d+)\?", pv_first)
+        require(mp1 is not None and pv_first != pv_missed_q and (int(mp1.group(1).replace(",", "")) // 10) % 10 == int(mp1.group(2)),
+                f"PV-01 opener did not serve a fresh tens digit: {pv_first}")
+        page.get_by_role("button", name=re.compile(r"^(Practice again|Try it|Next) →$")).click()
+        expect(page.get_by_text(pv_first, exact=True).first).to_be_visible()
+        deadline = time.monotonic() + 5
+        while True:
+            st = wire(STATE + "?concept=" + pv_cid, token).get("state") or {}
+            if (st.get("pending_question") or {}).get("question") == pv_first:
+                break
+            require(time.monotonic() < deadline, "PV-01 tens opener did not reach durable storage")
+            page.wait_for_timeout(100)
+        page.reload()
+        expect(page.get_by_text(pv_first, exact=True).first).to_be_visible()
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(str(int(mp1.group(2)) * 10))
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{pv_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("focus") == ["place_contrast"]) as got_pv_contrast:
+            page.get_by_role("button", name="Check", exact=True).click()
+        require(got_pv_contrast.value.status == 200, "PV-01 place_contrast request refused")
+        pv_second = got_pv_contrast.value.json()["questions"][0]["question"]
+        mp2 = re.search(r"In the number ([\d,]+), what is the value of the digit (\d+)\?", pv_second)
+        require(mp2 is not None and int(mp2.group(1).replace(",", "")) // 1000 == int(mp2.group(2)),
+                f"PV-01 place_contrast did not serve thousands digit: {pv_second}")
+        expect(page.get_by_text(pv_second, exact=True).first).to_be_visible()
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(str(int(mp2.group(2)) * 1000))
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{pv_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["2"]) as got_pv_s2:
+            page.get_by_role("button", name="Check", exact=True).click()
+        require(got_pv_s2.value.status == 200, "PV-01 section 2 request refused")
+
     with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
         place_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
                                (uid, place_cid)).fetchall()
         div_rows = c.execute("select answer,correct,source from attempts where student_id=? and concept_id=? order by id",
                              (uid, div_cid)).fetchall()
+        pv_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
+                            (uid, pv_cid)).fetchall()
         require(place_rows == [(0, "practice"), (1, "practice"), (1, "practice")],
                 f"unexpected place hundreds rows: {place_rows}")
         require([(r[1], r[2]) for r in div_rows] == [(0, "practice"), (1, "practice"), (1, "practice"), (1, "practice"), (1, "practice")],
                 f"unexpected division rows: {div_rows}")
         require(div_rows[2][0] == q3_ans and any(r[0].endswith(" rows of lights") and r[1] == 1 for r in div_rows[3:]),
                 f"full-phrase division answers were not saved as correct practice rows: {div_rows}")
+        require(pv_rows == [(0, "quiz"), (1, "practice"), (1, "practice")],
+                f"unexpected PV-01 thousands rows: {pv_rows}")
 
 
 def run_handoffs(browser, base, db, wire, report, password, folder):

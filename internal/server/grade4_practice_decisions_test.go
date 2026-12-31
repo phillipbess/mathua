@@ -740,6 +740,335 @@ func checkShortRoundCoverage(t *testing.T) {
 		})
 	}
 
+	// 1c. PV-01: returning from an assessment miss (Timed Quiz/Quiz, Review or
+	// Starting Check) to Learn with no injected focus must open on a different
+	// number testing the exact missed place, then contrast on the second draw.
+	// Saved unrelated prompts survive restart without satisfying the missed place,
+	// and resolved, correct, stale or KP-2 misses never hijack ordinary variety.
+	t.Run("pv01_assessment_miss_to_learn_recovery", func(t *testing.T) {
+		hPV, rebootPV := durableFixture(t, true)
+		ownerTok, owner, err := hPV.app.auth.Signup("Parent", "pv01owner", "Synthetic-Only-947!")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := hPV.db.SetStudentRole(owner.ID, storage.RoleOwner); err != nil {
+			t.Fatal(err)
+		}
+		ownerID := restartIdentity{ID: owner.ID, Token: ownerTok}
+
+		isUnit := func(exp string, unit int) bool {
+			v, err := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(exp), ",", ""))
+			return err == nil && v >= unit && v < unit*10
+		}
+
+		// Paired equal 0/1 histories (tens via quiz vs hundreds via review vs tens via diagnostic), no injected focus.
+		for _, tc := range []struct {
+			name    string
+			source  string
+			missedQ string
+			exp     string
+			wrong   string
+			unit    int
+		}{
+			{"quiz_tens", "quiz", "In the number 1,297, what is the value of the digit 9?", "90", "9", 10},
+			{"review_hundreds", "review", "In the number 9,827, what is the value of the digit 8?", "800", "8", 100},
+			{"diagnostic_tens", "diagnostic", "In the number 3,219, what is the value of the digit 1?", "10", "1", 10},
+		} {
+			who := decisionLearner(t, hPV, "arith.place.thousands")
+			sess, err := hPV.db.CreateSession(who.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := hPV.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sess.ID, StudentID: who.ID, ConceptID: "arith.place.thousands", Source: tc.source,
+				Question: tc.missedQ, Answer: tc.wrong, Expected: tc.exp, Correct: false, Timestamp: time.Now().Add(-5 * time.Minute),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var firstQ, firstExp string
+			for seed := 101; seed <= 112; seed++ {
+				qs := decisionPractice(t, hPV, who, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=3&kp_ordinal=1&seed=%d", seed))
+				exp := anchorAnswerFor(t, hPV, who.ID, "arith.place.thousands", qs[0])
+				if generator.QuestionStem(qs[0]) == generator.QuestionStem(tc.missedQ) {
+					t.Fatalf("PV-01 %s repeated exact missed assessment number: %q", tc.name, qs[0])
+				}
+				if !isUnit(exp, tc.unit) {
+					t.Fatalf("PV-01 %s ordinary opener missed target unit %d on seed %d: q=%q exp=%q", tc.name, tc.unit, seed, qs[0], exp)
+				}
+				if firstQ == "" {
+					firstQ, firstExp = qs[0], exp
+				}
+			}
+			// Complete fresh recovery -> next place_contrast must ask thousands, and parent keeps independent vs practice separate.
+			if tc.name == "quiz_tens" {
+				b1, _ := json.Marshal(map[string]any{"concept_id": "arith.place.thousands", "question": firstQ, "answer": firstExp, "elapsed": 4, "submission_id": "pv01-rec-1"})
+				if raw := familyRequest(t, hPV, who, http.MethodPost, "/api/study/answer", string(b1), http.StatusOK); !strings.Contains(raw, `"correct":true`) {
+					t.Fatalf("PV-01 recovery answer failed: %s", raw)
+				}
+				contrastQ := decisionPractice(t, hPV, who, "/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=1&focus=place_contrast&seed=141")[0]
+				contrastExp := anchorAnswerFor(t, hPV, who.ID, "arith.place.thousands", contrastQ)
+				if !isUnit(contrastExp, 1000) {
+					t.Fatalf("PV-01 after resolving tens must contrast with thousands, got q=%q exp=%q", contrastQ, contrastExp)
+				}
+				b2, _ := json.Marshal(map[string]any{"concept_id": "arith.place.thousands", "question": contrastQ, "answer": contrastExp, "elapsed": 4, "submission_id": "pv01-rec-2"})
+				if raw := familyRequest(t, hPV, who, http.MethodPost, "/api/study/answer", string(b2), http.StatusOK); !strings.Contains(raw, `"correct":true`) {
+					t.Fatalf("PV-01 contrast answer failed: %s", raw)
+				}
+				// Resolved miss must NOT revive on a subsequent fresh draw (ordinary variety returns).
+				sawNonTens := false
+				for seed := 151; seed <= 170; seed++ {
+					q := decisionPractice(t, hPV, who, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=1&seed=%d", seed))[0]
+					if !isUnit(anchorAnswerFor(t, hPV, who.ID, "arith.place.thousands", q), 10) {
+						sawNonTens = true
+						break
+					}
+				}
+				if !sawNonTens {
+					t.Fatal("PV-01 revived resolved tens assessment miss")
+				}
+				evReq, _ := json.Marshal(map[string]any{"student_id": who.ID})
+				evRaw := familyRequest(t, hPV, ownerID, http.MethodPost, "/api/admin/lantern/evidence", string(evReq), http.StatusOK)
+				var ev struct {
+					Topics []struct {
+						ConceptID          string `json:"concept_id"`
+						Practice           int    `json:"practice"`
+						PracticeCorrect    int    `json:"practice_correct"`
+						Independent        int    `json:"independent"`
+						IndependentCorrect int    `json:"independent_correct"`
+					} `json:"topics"`
+				}
+				if err := json.Unmarshal([]byte(evRaw), &ev); err != nil {
+					t.Fatalf("decode PV-01 evidence: %v", err)
+				}
+				found := false
+				for _, tp := range ev.Topics {
+					if tp.ConceptID == "arith.place.thousands" {
+						found = true
+						if tp.Independent != 1 || tp.IndependentCorrect != 0 || tp.Practice != 2 || tp.PracticeCorrect != 2 {
+							t.Fatalf("PV-01 parent evidence mismatch: %+v", tp)
+						}
+					}
+				}
+				if !found {
+					t.Fatalf("PV-01 arith.place.thousands missing from parent evidence")
+				}
+			}
+		}
+
+		// Two-row Starting Check history (place-followup.json): missed tens (1 in 3,219 -> 1)
+		// followed by a correct thousands probe (6 in 6,831 -> 6000) MUST still open on fresh
+		// tens (12/12, seeds 101-112). Equal-score control changing ONLY the second probe to
+		// tens (3 in 6,831 -> 30) resolves tens and retains ordinary place variety.
+		whoDiagDiff := decisionLearner(t, hPV, "arith.place.thousands")
+		sessDD, err := hPV.db.CreateSession(whoDiagDiff.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		diagMissQ := "In the number 3,219, what is the value of the digit 1?"
+		if _, err := hPV.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessDD.ID, StudentID: whoDiagDiff.ID, ConceptID: "arith.place.thousands", Source: "diagnostic",
+			Question: diagMissQ, Answer: "1", Expected: "10", Correct: false, Timestamp: time.Now().UTC().Add(-4 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hPV.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessDD.ID, StudentID: whoDiagDiff.ID, ConceptID: "arith.place.thousands", Source: "diagnostic",
+			Question: "In the number 6,831, what is the value of the digit 6?", Answer: "6000", Expected: "6000", Correct: true, Timestamp: time.Now().UTC().Add(-3 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var diagRecQ, diagRecExp string
+		for seed := 101; seed <= 112; seed++ {
+			qs := decisionPractice(t, hPV, whoDiagDiff, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=3&kp_ordinal=1&seed=%d", seed))
+			exp := anchorAnswerFor(t, hPV, whoDiagDiff.ID, "arith.place.thousands", qs[0])
+			if generator.QuestionStem(qs[0]) == generator.QuestionStem(diagMissQ) {
+				t.Fatalf("PV-01 two-row diagnostic repeated exact missed number: %q", qs[0])
+			}
+			if !isUnit(exp, 10) {
+				t.Fatalf("PV-01 two-row diagnostic (thousands pass after tens miss) failed to open on tens on seed %d: q=%q exp=%q", seed, qs[0], exp)
+			}
+			if diagRecQ == "" {
+				diagRecQ, diagRecExp = qs[0], exp
+			}
+		}
+		// Answering that fresh tens item right resolves the UTC diagnostic miss and contrasts with thousands.
+		bDiagRec, _ := json.Marshal(map[string]any{"concept_id": "arith.place.thousands", "question": diagRecQ, "answer": diagRecExp, "elapsed": 4, "submission_id": "pv01-diag-rec-1"})
+		if raw := familyRequest(t, hPV, whoDiagDiff, http.MethodPost, "/api/study/answer", string(bDiagRec), http.StatusOK); !strings.Contains(raw, `"correct":true`) {
+			t.Fatalf("PV-01 two-row diagnostic recovery answer failed: %s", raw)
+		}
+		diagContrastQ := decisionPractice(t, hPV, whoDiagDiff, "/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=1&focus=place_contrast&seed=145")[0]
+		diagContrastExp := anchorAnswerFor(t, hPV, whoDiagDiff.ID, "arith.place.thousands", diagContrastQ)
+		if !isUnit(diagContrastExp, 1000) {
+			t.Fatalf("PV-01 two-row diagnostic after resolving tens must contrast with thousands, got q=%q exp=%q", diagContrastQ, diagContrastExp)
+		}
+
+		whoDiagSame := decisionLearner(t, hPV, "arith.place.thousands")
+		sessDS, err := hPV.db.CreateSession(whoDiagSame.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hPV.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessDS.ID, StudentID: whoDiagSame.ID, ConceptID: "arith.place.thousands", Source: "diagnostic",
+			Question: diagMissQ, Answer: "1", Expected: "10", Correct: false, Timestamp: time.Now().UTC().Add(-4 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hPV.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessDS.ID, StudentID: whoDiagSame.ID, ConceptID: "arith.place.thousands", Source: "diagnostic",
+			Question: "In the number 6,831, what is the value of the digit 3?", Answer: "30", Expected: "30", Correct: true, Timestamp: time.Now().UTC().Add(-3 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		diagSamePlaces := map[int]bool{}
+		for seed := 101; seed <= 130; seed++ {
+			q := decisionPractice(t, hPV, whoDiagSame, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=1&seed=%d", seed))[0]
+			exp := anchorAnswerFor(t, hPV, whoDiagSame.ID, "arith.place.thousands", q)
+			for _, u := range []int{1, 10, 100, 1000} {
+				if isUnit(exp, u) {
+					diagSamePlaces[u] = true
+				}
+			}
+		}
+		if len(diagSamePlaces) < 2 {
+			t.Fatalf("PV-01 equal-score same-place diagnostic control lost ordinary variety: %v", diagSamePlaces)
+		}
+
+		// Saved unrelated pending prompt (ones) survives restart and answering it right
+		// does NOT satisfy the unresolved tens assessment miss: place_contrast must ask tens next.
+		whoSaved := decisionLearner(t, hPV, "arith.place.thousands")
+		sessS, err := hPV.db.CreateSession(whoSaved.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		onesQ := "In the number 4,125, what is the value of the digit 5?"
+		d := 0.4
+		hPV.app.eng.SetStudyAnchorBatch(whoSaved.ID, "arith.place.thousands", map[string]engine.Anchor{
+			onesQ: {Answer: "5", Explanation: "5 ones = 5.", Difficulty: &d},
+		})
+		saveBody, _ := json.Marshal(map[string]any{
+			"concept_id": "arith.place.thousands", "kp_index": 0, "consecutive": 0, "answered": 0, "correct": 0,
+			"pending_question": map[string]any{"question": onesQ}, "client_seq": 1,
+		})
+		familyRequest(t, hPV, whoSaved, http.MethodPost, "/api/study/lesson-state", string(saveBody), http.StatusOK)
+		if _, err := hPV.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessS.ID, StudentID: whoSaved.ID, ConceptID: "arith.place.thousands", Source: "quiz",
+			Question: "In the number 1,297, what is the value of the digit 9?", Answer: "9", Expected: "90", Correct: false, Timestamp: time.Now().Add(-2 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		hPV = rebootPV()
+		stRaw := familyRequest(t, hPV, whoSaved, http.MethodGet, "/api/study/lesson-state?concept=arith.place.thousands", "", http.StatusOK)
+		if !strings.Contains(stRaw, "4,125") {
+			t.Fatalf("PV-01 saved pending prompt lost across restart: %s", stRaw)
+		}
+		hPV.app.eng.SetStudyAnchorBatch(whoSaved.ID, "arith.place.thousands", map[string]engine.Anchor{
+			onesQ: {Answer: "5", Explanation: "5 ones = 5.", Difficulty: &d},
+		})
+		ansOnes, _ := json.Marshal(map[string]any{"concept_id": "arith.place.thousands", "question": onesQ, "answer": "5", "elapsed": 4, "submission_id": "pv01-saved-ones"})
+		if raw := familyRequest(t, hPV, whoSaved, http.MethodPost, "/api/study/answer", string(ansOnes), http.StatusOK); !strings.Contains(raw, `"correct":true`) {
+			t.Fatalf("PV-01 saved ones answer failed: %s", raw)
+		}
+		for seed := 201; seed <= 212; seed++ {
+			q := decisionPractice(t, hPV, whoSaved, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=1&focus=place_contrast&seed=%d", seed))[0]
+			exp := anchorAnswerFor(t, hPV, whoSaved.ID, "arith.place.thousands", q)
+			if generator.QuestionStem(q) == "In the number 1,297, what is the value of the digit 9?" {
+				t.Fatalf("PV-01 saved-pending follow-up repeated missed assessment number: %q", q)
+			}
+			if !isUnit(exp, 10) {
+				t.Fatalf("PV-01 saved unrelated ones prompt silently satisfied tens miss: got q=%q exp=%q", q, exp)
+			}
+		}
+
+		// Controls: correct assessment, stale (>14d) assessment miss and KP 2 ratio miss retain ordinary variety.
+		for _, ctrl := range []struct {
+			name    string
+			q       string
+			exp     string
+			ans     string
+			correct bool
+			age     time.Duration
+		}{
+			{"correct_assessment", "In the number 1,297, what is the value of the digit 9?", "90", "90", true, 5 * time.Minute},
+			{"stale_miss", "In the number 1,297, what is the value of the digit 9?", "90", "9", false, 15 * 24 * time.Hour},
+			{"kp2_ratio_miss", "In 5,485, how many times greater is the value of the first 5 than the second 5?", "1000", "10", false, 5 * time.Minute},
+		} {
+			whoC := decisionLearner(t, hPV, "arith.place.thousands")
+			sessC, err := hPV.db.CreateSession(whoC.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := hPV.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessC.ID, StudentID: whoC.ID, ConceptID: "arith.place.thousands", Source: "quiz",
+				Question: ctrl.q, Answer: ctrl.ans, Expected: ctrl.exp, Correct: ctrl.correct, Timestamp: time.Now().Add(-ctrl.age),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			placesSeen := map[int]bool{}
+			for seed := 301; seed <= 330; seed++ {
+				q := decisionPractice(t, hPV, whoC, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=1&seed=%d", seed))[0]
+				exp := anchorAnswerFor(t, hPV, whoC.ID, "arith.place.thousands", q)
+				for _, u := range []int{1, 10, 100, 1000} {
+					if isUnit(exp, u) {
+						placesSeen[u] = true
+					}
+				}
+			}
+			if len(placesSeen) < 2 {
+				t.Fatalf("PV-01 control %s lost ordinary place variety: %v", ctrl.name, placesSeen)
+			}
+		}
+
+		// Millions zero-digit / ten-thousands assessment miss recovery.
+		whoMil := decisionLearner(t, hPV, "arith.place.millions")
+		sessM, err := hPV.db.CreateSession(whoMil.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		milMiss := "In the number 4,502,318, what is the value of the digit in the ten-thousands place? (enter a number)"
+		if _, err := hPV.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessM.ID, StudentID: whoMil.ID, ConceptID: "arith.place.millions", Source: "review",
+			Question: milMiss, Answer: "10000", Expected: "0", Correct: false, Timestamp: time.Now().Add(-3 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for seed := 401; seed <= 410; seed++ {
+			qs := decisionPractice(t, hPV, whoMil, fmt.Sprintf("/api/lessons/arith.place.millions/practice?count=3&kp_ordinal=1&seed=%d", seed))
+			if !strings.Contains(strings.ToLower(qs[0]), "in the ten-thousands place") {
+				t.Fatalf("PV-01 millions ten-thousands opener drifted: %q", qs[0])
+			}
+			if generator.QuestionStem(qs[0]) == generator.QuestionStem(milMiss) {
+				t.Fatalf("PV-01 millions repeated exact missed number: %q", qs[0])
+			}
+		}
+
+		// Flag-off parity: with Grade 4 disabled, assessment history does not force
+		// a Grade 4 place-value focus on ordinary practice.
+		hOff, _ := durableFixture(t, true)
+		hOff.app.grade4 = false
+		whoOff := decisionLearner(t, hOff, "arith.place.thousands")
+		sessOff, err := hOff.db.CreateSession(whoOff.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hOff.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessOff.ID, StudentID: whoOff.ID, ConceptID: "arith.place.thousands", Source: "quiz",
+			Question: "In the number 1,297, what is the value of the digit 9?", Answer: "9", Expected: "90", Correct: false, Timestamp: time.Now().Add(-3 * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		sawNonTensOff := false
+		for seed := 501; seed <= 515; seed++ {
+			q := decisionPractice(t, hOff, whoOff, fmt.Sprintf("/api/lessons/arith.place.thousands/practice?count=1&kp_ordinal=1&seed=%d", seed))[0]
+			if !isUnit(anchorAnswerFor(t, hOff, whoOff.ID, "arith.place.thousands", q), 10) {
+				sawNonTensOff = true
+				break
+			}
+		}
+		if !sawNonTensOff {
+			t.Fatal("PV-01 leaked Grade 4 assessment place-recovery into flag-off practice")
+		}
+	})
+
 	// 2. Division concept KP 1 (sharing) and KP 2 (grouping): pair unit and
 	// calculation in both orders, vary quotient after miss or hit, keep choice
 	// letters varied.

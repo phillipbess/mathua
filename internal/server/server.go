@@ -2396,7 +2396,11 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	} else if s.grade4 && requested == "angle_contrast" {
 		focus = s.anglePracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
 	} else if s.grade4 && requested == "place_contrast" {
-		focus = s.placePracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
+		var missedStem string
+		focus, missedStem = s.placePracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
+		if missedStem != "" {
+			excluded[missedStem] = true
+		}
 	} else if s.grade4 && requested == "div_contrast" {
 		focus = s.divPracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
 	} else if s.grade4 && requested == "regroup_contrast" {
@@ -2478,6 +2482,14 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	assessPlaceRole := ""
+	if s.grade4 && focus == "" && kpOrdinal == 1 {
+		var missedStem string
+		assessPlaceRole, missedStem = s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal)
+		if missedStem != "" {
+			excluded[missedStem] = true
+		}
+	}
 	// Try DB first (filtered by exclude so retries vary) unless a targeted
 	// Grade 4 retry focus needs generator-verified variants.
 	var recent map[string]bool
@@ -2505,7 +2517,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if focus == "" {
+	if focus == "" && assessPlaceRole == "" {
 		dbQs, err := s.eng.GetQuestions(conceptID, count+len(excluded)+len(recent)+5)
 		if err == nil && len(dbQs) > 0 {
 			filtered := dbQs[:0]
@@ -2766,6 +2778,78 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		limit := min(count, len(candidates))
 		fresh = candidates[:limit]
 	}
+	if assessPlaceRole != "" {
+		var lead generator.Problem
+		hasLead := false
+		var recentLead generator.Problem
+		hasRecentLead := false
+		for _, p := range candidates {
+			if !g4MatchesRetryFocus(assessPlaceRole, p) {
+				continue
+			}
+			stem := generator.QuestionStem(p.Question)
+			if !recent[stem] {
+				lead = p
+				hasLead = true
+				break
+			}
+			if !hasRecentLead {
+				recentLead = p
+				hasRecentLead = true
+			}
+		}
+		if !hasLead {
+			for attempt := 0; attempt < 16 && !hasLead; attempt++ {
+				batchSeed := seed
+				if batchSeed != 0 {
+					batchSeed += int64((attempt + 1) * 997)
+				}
+				batch, berr := reg.BatchGenerateContext(conceptID, 20, generator.GeneratorContext{
+					Difficulty: diff, Seed: batchSeed, KPOrdinal: kpOrdinal, RetryFocus: assessPlaceRole,
+				})
+				if berr != nil {
+					break
+				}
+				for _, p := range batch {
+					if !g4MatchesRetryFocus(assessPlaceRole, p) {
+						continue
+					}
+					stem := generator.QuestionStem(p.Question)
+					if excluded[p.Question] || excluded[stem] {
+						continue
+					}
+					if !recent[stem] {
+						lead = p
+						hasLead = true
+						break
+					}
+					if !hasRecentLead {
+						recentLead = p
+						hasRecentLead = true
+					}
+				}
+			}
+		}
+		if !hasLead && hasRecentLead {
+			lead = recentLead
+			hasLead = true
+		}
+		if hasLead {
+			leadStem := generator.QuestionStem(lead.Question)
+			reordered := make([]generator.Problem, 0, count)
+			reordered = append(reordered, lead)
+			for _, p := range fresh {
+				if len(reordered) >= count {
+					break
+				}
+				if generator.QuestionStem(p.Question) == leadStem {
+					continue
+				}
+				reordered = append(reordered, p)
+			}
+			fresh = reordered
+		}
+	}
 	// If exclusion emptied the set, serve the batch anyway rather than returning
 	// `questions: []` with a 200. A learner whose session has already seen every
 	// variant a concept has must still be able to answer something.
@@ -2918,12 +3002,156 @@ func (s *Server) anglePracticeFollowUp(id, concept string, kp int) string {
 	return ""
 }
 
+const placeAssessmentRecoveryWindow = 14 * 24 * time.Hour
+
+func isAssessmentAttemptSource(source string) bool {
+	switch source {
+	case "diagnostic", "review", "quiz":
+		return true
+	default:
+		return false
+	}
+}
+
+// g4PlaceRoleFromAttempt maps a stored KP 1 place-value prompt back to its
+// exact place role so an unresolved assessment miss carries into practice.
+func g4PlaceRoleFromAttempt(concept, question, expected string) string {
+	stem := strings.ToLower(generator.QuestionStem(question))
+	if !strings.Contains(stem, "what is the value of the digit") {
+		return ""
+	}
+	if concept == "arith.place.millions" {
+		for _, entry := range []struct {
+			phrase string
+			role   string
+		}{
+			{"in the millions place", "place_millions_named"},
+			{"in the hundred-thousands place", "place_millions_hundred_thousands"},
+			{"in the ten-thousands place", "place_millions_ten_thousands"},
+			{"in the thousands place", "place_millions_thousands"},
+			{"in the hundreds place", "place_millions_hundreds"},
+			{"in the tens place", "place_millions_tens"},
+			{"in the ones place", "place_millions_ones"},
+		} {
+			if strings.Contains(stem, entry.phrase) {
+				return entry.role
+			}
+		}
+		return ""
+	}
+	val, err := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
+	if err != nil || val <= 0 {
+		return ""
+	}
+	switch concept {
+	case "arith.place.tens":
+		if val >= 10 && val < 100 {
+			return "place_tens_named"
+		}
+		if val >= 1 && val < 10 {
+			return "place_tens_other"
+		}
+	case "arith.place.hundreds":
+		if val >= 100 && val < 1000 {
+			return "place_hundreds_named"
+		}
+		if val >= 10 && val < 100 {
+			return "place_hundreds_tens"
+		}
+		if val >= 1 && val < 10 {
+			return "place_hundreds_ones"
+		}
+	case "arith.place.thousands":
+		if val >= 1000 && val < 10000 {
+			return "place_thousands_named"
+		}
+		if val >= 100 && val < 1000 {
+			return "place_thousands_hundreds"
+		}
+		if val >= 10 && val < 100 {
+			return "place_thousands_tens"
+		}
+		if val >= 1 && val < 10 {
+			return "place_thousands_ones"
+		}
+	}
+	return ""
+}
+
+func sortAttemptsChronological(rows []storage.AttemptEntry) {
+	sort.Slice(rows, func(i, j int) bool {
+		if !rows[i].Timestamp.Equal(rows[j].Timestamp) {
+			return rows[i].Timestamp.Before(rows[j].Timestamp)
+		}
+		return rows[i].ID < rows[j].ID
+	})
+}
+
+// placeAssessmentRecoveryRole returns the exact KP 1 place role and missed
+// question stem when a recent assessment attempt on a place-value topic was
+// a KP 1 miss not yet answered right on that same place in later practice or
+// assessment.
+func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string, string) {
+	if id == "" || kp != 1 {
+		return "", ""
+	}
+	switch concept {
+	case "arith.place.tens", "arith.place.hundreds", "arith.place.thousands", "arith.place.millions":
+	default:
+		return "", ""
+	}
+	rows, err := s.repo.GetRecentAttemptsForConcept(id, concept, 20)
+	if err != nil || len(rows) == 0 {
+		return "", ""
+	}
+	sortAttemptsChronological(rows)
+	now := time.Now()
+	solvedRoles := make(map[string]bool)
+	// Walk newest-first in true chronological order so mixed UTC/local RFC3339
+	// timestamps compare accurately and only a later correct answer on the same
+	// place resolves an earlier miss on that place.
+	for i := len(rows) - 1; i >= 0; i-- {
+		row := rows[i]
+		if row.Timestamp.After(now) {
+			continue
+		}
+		if row.Source == "practice" {
+			if row.Correct {
+				if role := g4PlaceRoleFromAttempt(concept, row.Question, row.Expected); role != "" {
+					solvedRoles[role] = true
+				}
+			}
+			continue
+		}
+		if isAssessmentAttemptSource(row.Source) {
+			if now.Sub(row.Timestamp) > placeAssessmentRecoveryWindow {
+				break
+			}
+			role := g4PlaceRoleFromAttempt(concept, row.Question, row.Expected)
+			if row.Correct {
+				if role != "" {
+					solvedRoles[role] = true
+				}
+				continue
+			}
+			if role != "" && !solvedRoles[role] {
+				return role, generator.QuestionStem(row.Question)
+			}
+		}
+	}
+	return "", ""
+}
+
 // placePracticeFollowUp contrasts the topic's named place with another place
 // on the second graded question of KP 1 so a two-success round cannot finish
-// without testing the named place.
-func (s *Server) placePracticeFollowUp(id, concept string, kp int) string {
+// without testing the named place, while preserving any unresolved KP 1
+// assessment miss after a saved unrelated prompt.
+func (s *Server) placePracticeFollowUp(id, concept string, kp int) (string, string) {
 	if id == "" || kp != 1 {
-		return ""
+		return "", ""
+	}
+	if role, missedStem := s.placeAssessmentRecoveryRole(id, concept, kp); role != "" {
+		return role, missedStem
 	}
 	var namedRole, otherRole, namedWord string
 	var namedUnit int
@@ -2937,26 +3165,42 @@ func (s *Server) placePracticeFollowUp(id, concept string, kp int) string {
 	case "arith.place.millions":
 		namedRole, otherRole, namedWord, namedUnit = "place_millions_named", "place_millions_other", "millions", 1000000
 	default:
-		return ""
+		return "", ""
 	}
-	rows, err := s.repo.GetRecentAttemptsForConcept(id, concept, 1)
-	if err != nil || len(rows) != 1 || !rows[0].Correct || rows[0].Source != "practice" || rows[0].Timestamp.After(time.Now()) {
-		return ""
+	rows, err := s.repo.GetRecentAttemptsForConcept(id, concept, 20)
+	if err != nil || len(rows) == 0 {
+		return "", ""
 	}
-	q := generator.QuestionStem(rows[0].Question)
+	sortAttemptsChronological(rows)
+	now := time.Now()
+	latestIdx := -1
+	for i := len(rows) - 1; i >= 0; i-- {
+		if !rows[i].Timestamp.After(now) {
+			latestIdx = i
+			break
+		}
+	}
+	if latestIdx < 0 {
+		return "", ""
+	}
+	latest := rows[latestIdx]
+	if !latest.Correct || latest.Source != "practice" {
+		return "", ""
+	}
+	q := generator.QuestionStem(latest.Question)
 	askedNamed := false
 	if concept == "arith.place.millions" {
 		askedNamed = strings.Contains(strings.ToLower(q), "in the "+namedWord+" place")
 	} else {
-		expVal, errExp := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(rows[0].Expected), ",", ""))
+		expVal, errExp := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(latest.Expected), ",", ""))
 		if errExp == nil && expVal >= namedUnit && expVal < namedUnit*10 {
 			askedNamed = true
 		}
 	}
 	if askedNamed {
-		return otherRole
+		return otherRole, ""
 	}
-	return namedRole
+	return namedRole, ""
 }
 
 // divPracticeFollowUp pairs a unit-meaning prompt with a numeric calculation
