@@ -1,4 +1,7 @@
 """Grade 4 production journey. Uses a disposable local database and test profiles."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
 import datetime as dt
 import hashlib
 import json
@@ -6,15 +9,14 @@ import os
 from pathlib import Path
 import re
 import secrets
-import argparse
-import socket
 import shutil
+import socket
 import sqlite3
 import subprocess
 import tempfile
+import threading
 import time
 import zipfile
-from contextlib import closing, contextmanager
 
 import curriculum
 import frontend
@@ -153,8 +155,9 @@ def course_scan(lines, seed):
                 replay_pairs=int(pairs), replay_digest=digest), forms[0][1]
 
 
-def tests(root, env, report):
-    for pkg, suffixes in GROUPS.items():
+def tests(root, env, report, forms_ready=None):
+    def run_pkg(item):
+        pkg, suffixes = item
         names = ["TestGrade4" + name for name in suffixes]
         result = subprocess.run(["go", "test", "-json", "-count=1", "-run",
                                  "^(" + "|".join(names) + ")$", pkg],
@@ -162,39 +165,78 @@ def tests(root, env, report):
         events = [json.loads(line) for line in result.stdout.splitlines()]
         verify_tests(events, pkg, names)
         result.check_returncode()
+        scan_info = None
+        forms_count = None
         if pkg == "./internal/server":
             lines = "".join(e.get("Output", "") for e in events
                             if e.get("Test") == "TestGrade4CourseWide74LessonLeakSentinel")
-            report["lesson_scan"], digest = course_scan(lines, report["replay_seed"])
-            report["forms"] = curriculum.forms(Path(env["NIGHTFALL_SENTINEL_FORMS"]), digest, report["lesson_scan"])
-        report["groups"][pkg] = names
+            scan_info, digest = course_scan(lines, report["replay_seed"])
+            forms_count = curriculum.forms(Path(env["NIGHTFALL_SENTINEL_FORMS"]), digest, scan_info)
+            if forms_ready is not None:
+                forms_ready.set()
         print(pkg, len(names), "passed", flush=True)
+        return pkg, names, scan_info, forms_count
+
+    with ThreadPoolExecutor(max_workers=len(GROUPS)) as pool:
+        results = list(pool.map(run_pkg, GROUPS.items()))
+    for pkg, names, scan_info, forms_count in results:
+        if scan_info is not None:
+            report["lesson_scan"] = scan_info
+            report["forms"] = forms_count
+        report["groups"][pkg] = names
+
+
+def _copy_node_modules(src, dst):
+    if os.name == "nt":
+        try:
+            proc = subprocess.run(
+                ["robocopy", str(src), str(dst), "/E", "/SL", "/R:2", "/W:1",
+                 "/NFL", "/NDL", "/NJH", "/NJS", "/NC", "/NS", "/NP", "/MT:16",
+                 "/XD", ".cache", ".vite", ".vite-temp", ".turbo"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300,
+            )
+            if proc.returncode < 8 and dst.is_dir():
+                return
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(src, dst, symlinks=True,
+                    ignore=shutil.ignore_patterns(".cache", ".vite", ".vite-temp", ".turbo"))
 
 
 def build(root, tmp, env, rev):
     # Work only on a clean committed snapshot. Avoid rebuilding in a running Next dev tree.
     app = tmp / "web/next-app"
     archive = tmp / "src.zip"
-    subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), rev,
-                    "web/next-app", "data"], cwd=root, check=True, timeout=180)
-    with zipfile.ZipFile(archive) as z:
-        z.extractall(tmp)
     binary = tmp / ("mathua.exe" if os.name == "nt" else "mathua")
-    subprocess.run(["go", "build", "-o", str(binary), "./cmd/mathua"], cwd=root,
-                   env=env, check=True, timeout=300)
-    deps = root / "web/next-app/node_modules"
-    require(deps.is_dir(), "install the worktree frontend dependencies")
-    # Default Next builds must resolve their dependencies inside the snapshot.
-    # A junction plus --webpack changes the font filenames from the packaged build.
-    shutil.copytree(deps, app / "node_modules", symlinks=True,
-                    ignore=shutil.ignore_patterns(".cache", ".vite", ".vite-temp", ".turbo"))
-    for script in ["scripts/copy-mathlive-fonts.mjs", "scripts/build-graph.mjs",
-                   "scripts/build-flow-layout.mjs", "node_modules/next/dist/bin/next",
-                   "scripts/stamp-sw.mjs"]:
-        args = ["build"] if script.endswith("/next") else []
-        subprocess.run(["node", script, *args], cwd=app, env=env, check=True,
-                       stdout=subprocess.DEVNULL, timeout=420)
-    require((app / "out/learn.html").exists(), "missing production lesson")
+
+    def build_go():
+        subprocess.run(["go", "build", "-o", str(binary), "./cmd/mathua"], cwd=root,
+                       env=env, check=True, timeout=300)
+
+    def build_web():
+        subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), rev,
+                        "web/next-app", "data"], cwd=root, check=True, timeout=180)
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(tmp)
+        deps = root / "web/next-app/node_modules"
+        require(deps.is_dir(), "install the worktree frontend dependencies")
+        # Default Next builds must resolve their dependencies inside the snapshot.
+        # A junction plus --webpack changes the font filenames from the packaged build.
+        _copy_node_modules(deps, app / "node_modules")
+        for script in ["scripts/copy-mathlive-fonts.mjs", "scripts/build-graph.mjs",
+                       "scripts/build-flow-layout.mjs", "node_modules/next/dist/bin/next",
+                       "scripts/stamp-sw.mjs"]:
+            args = ["build"] if script.endswith("/next") else []
+            subprocess.run(["node", script, *args], cwd=app, env=env, check=True,
+                           stdout=subprocess.DEVNULL, timeout=420)
+        require((app / "out/learn.html").exists(), "missing production lesson")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        go_fut = pool.submit(build_go)
+        web_fut = pool.submit(build_web)
+        go_fut.result()
+        web_fut.result()
     return binary
 
 
@@ -225,116 +267,222 @@ def verify_answer(displayed, sent, rows):
     require(rows == [("9/15", 0, "practice")], "expected one matching saved practice miss")
 
 
-def live(binary, env, channel, report):
-    from playwright.sync_api import sync_playwright, expect
-    folder = binary.parent / "profile"
+def _reserve_ports(count):
+    sockets = []
+    ports = []
+    try:
+        for _ in range(count):
+            sock = socket.socket()
+            sock.bind(("127.0.0.1", 0))
+            sockets.append(sock)
+            ports.append(sock.getsockname()[1])
+    finally:
+        for sock in sockets:
+            sock.close()
+    return ports
+
+
+def _setup_shard(binary, env, name, port):
+    # Each shard keeps its profile folder as a direct child of binary.parent
+    # so db.parent.parent resolves to the production snapshot root.
+    folder = binary.parent / f"profile-{name}"
     db = folder / "family.db"
     password = secrets.token_hex(18) + "Aa9!"
     subprocess.run([str(binary), "family", "setup", str(folder)], input=password.encode(),
                    cwd=binary.parent, env=env, check=True, capture_output=True)
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    base = f"http://127.0.0.1:{port}"
-    done = report["live"]
+    return folder, db, port, f"http://127.0.0.1:{port}", password
 
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel=channel)
-        report["browser"] = [channel, browser.version]
-        ctx = browser.new_context(viewport={"width": 390, "height": 844})
-        ctx.set_default_timeout(8000)
-        p = ctx.new_page()
 
-        def wire(path, token="", body=None, status=200):
-            r = ctx.request.fetch(base + "/api/" + path, method="GET" if body is None else "POST",
-                                  headers={"Authorization": "Bearer " + token} if token else {},
-                                  data=body, max_redirects=0)
-            require(r.status == status, f"{path}: HTTP {r.status}, expected {status}")
-            return r.json()
+def _make_wire(ctx, base):
+    def wire(path, token="", body=None, status=200):
+        r = ctx.request.fetch(base + "/api/" + path, method="GET" if body is None else "POST",
+                              headers={"Authorization": "Bearer " + token} if token else {},
+                              data=body, max_redirects=0)
+        require(r.status == status, f"{path}: HTTP {r.status}, expected {status}")
+        return r.json()
+    return wire
 
-        def parent():
-            return wire("auth/login", body=dict(username="localparent", password=password))["token"]
 
-        def saved(concept=CID):
-            with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
-                return c.execute("SELECT answer, correct, source FROM attempts WHERE student_id=? AND concept_id=?",
-                                 (uid, concept)).fetchall()
+def live(binary, env, channel, report):
+    from playwright.sync_api import sync_playwright
+    core_port, routes_port, rec_port, pres_port = _reserve_ports(4)
 
-        diag = "goal/diagnostic"
-        with serve(binary, port, db, env):
-            p.goto(base + "/learn")
-            p.locator('a[href*="onboard"]').first.wait_for()
-            uid, tok = p.evaluate("[localStorage.mathua_guest_id,localStorage.mathua_guest_token]")
-            other = wire("auth/guest", body={"name": "Guest"})
-            oid, otok = other["student_id"], other["token"]
-            require(uid != oid, "guest profiles collided")
-            owner = parent()
-            q = wire(diag, otok, {"concept_ids": ["arith.mult.double", "arith.sub.zeros", "frac.ops.compare"]})
-            ans = dict(session_id=q["session_id"], work_id=q["work_id"], concept_id=q["concept_id"],
-                       elapsed=3, answer="", dont_know=True)
-            nxt = wire(diag+"/answer", otok, ans)
-            replay = wire(diag+"/answer", otok, ans)
-            require(nxt["work_id"] == replay["work_id"] != q["work_id"] and
-                    nxt["question"] == replay["question"], "replayed Next changed")
-            wire(diag+"/answer", otok, dict(ans, answer="3", dont_know=False), 409)
-            done.append("diagnostic replay")
-            ctrl = "admin/lantern/controls"
-            resume = {"session_id": q["session_id"]}
-            wire(ctrl, owner, dict(student_id=oid, action="pause",
-                                   until=str(dt.date.today()+dt.timedelta(days=3))))
-            paused = wire(diag+"/resume", otok, resume, 409)
-            require(paused["code"] == "FAMILY_PAUSED", "pause mistaken for stale work")
-            done.append("parent pause")
+    def run_core_shard():
+        srep = {"live": [], "stage": "diagnostic replay"}
+        tail = []
+        try:
+            folder, db, port, base, password = _setup_shard(binary, env, "core", core_port)
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(channel=channel)
+                srep["browser"] = [channel, browser.version]
+                ctx = browser.new_context(viewport={"width": 390, "height": 844})
+                ctx.set_default_timeout(8000)
+                try:
+                    p = ctx.new_page()
+                    wire = _make_wire(ctx, base)
 
-        # Only set eligibility for the other, untouched widget learner. No synthetic credit.
-        with closing(sqlite3.connect(db)) as c:
-            require(c.execute("select count(*) from attempts where student_id=?", (oid,)).fetchone() == (1,),
-                    "retry or pause created an extra attempt")
-            c.execute("update students set diagnostic_completed=1 where id=?", (uid,))
-            for pre in ("frac.basics.parts", "arith.mult.tables",
-                        "frac.basics.number_line", "frac.mixed.add", "frac.mixed.sub",
-                        "arith.div.partial_quotients", "arith.mult.triple", "arith.sub.zeros",
-                        "frac.sub.same", "arith.div.remainder"):
-                c.execute("insert into concept_progress(student_id,concept_id,status,attempts) values(?,?,'MASTERED',5)",
-                          (uid, pre))
-            c.commit()
-        with serve(binary, port, db, env):
-            owner = parent()
-            learners = wire("admin/family/learners", owner)["learners"]
-            require({x["student_id"] for x in learners} == {uid, oid}
-                    and len({x["profile_code"] for x in learners}) == 2, "guest recovery after restart")
-            recovered = wire("admin/family/recover", owner, dict(student_id=oid))
-            require(recovered["student_id"] == oid, "wrong recovered guest")
-            wire(ctrl, owner, dict(student_id=oid, action="resume"))
-            current = wire(diag+"/resume", recovered["token"], resume)
-            require(current["work_id"] == nxt["work_id"] and current["question"] == nxt["question"],
-                    "restart changed current question")
-            done.append("restart and recovery")
-            widget(p, wire, tok, uid, owner, base, saved, done)
-            export_check(ctx, base, password, done, binary.parent)
-            plot_fraction(ctx.new_page(), wire, tok, base, saved, done)
-            working_boxes(ctx.new_page(), wire, tok, base, saved, done)
-            mixed_picture(ctx.new_page(), wire, tok, base, saved, done)
-            section_history(ctx.new_page(), wire, tok, base, saved, done)
-        # Separate server lifetimes keep the guest creation rate realistic.
-        # Keep the normal auth, write and throttling policies enabled.
-        with serve(binary, port, db, env):
-            routes.run(browser, base, db, report)
-        with serve(binary, port, db, env):
-            recovery.run(browser, base, db, wire, report)
-        with serve(binary, port, db, env):
-            recovery.run_interactions(browser, base, db, wire, report)
-        with serve(binary, port, db, env):
-            recovery.run_handoffs(browser, base, db, wire, report, password, folder)
-        with serve(binary, port, db, env):
-            presentation.run(browser, base, db, wire, capture_speech, report)
-            report["stage"] = "read aloud default and opt-in"
-            read_aloud_preference(browser, base, password, done)
-            report["stage"] = "late guest handoff"
-            late_guest_handoff(browser, base, password, uid, db)
-            done.append("late guest handoff")
-        ctx.close()
-        browser.close()
+                    def parent():
+                        return wire("auth/login", body=dict(username="localparent", password=password))["token"]
+
+                    def saved(concept=CID):
+                        with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+                            return c.execute("SELECT answer, correct, source FROM attempts WHERE student_id=? AND concept_id=?",
+                                             (uid, concept)).fetchall()
+
+                    done = srep["live"]
+                    diag = "goal/diagnostic"
+                    with serve(binary, port, db, env):
+                        p.goto(base + "/learn")
+                        p.locator('a[href*="onboard"]').first.wait_for()
+                        uid, tok = p.evaluate("[localStorage.mathua_guest_id,localStorage.mathua_guest_token]")
+                        other = wire("auth/guest", body={"name": "Guest"})
+                        oid, otok = other["student_id"], other["token"]
+                        require(uid != oid, "guest profiles collided")
+                        owner = parent()
+                        q = wire(diag, otok, {"concept_ids": ["arith.mult.double", "arith.sub.zeros", "frac.ops.compare"]})
+                        ans = dict(session_id=q["session_id"], work_id=q["work_id"], concept_id=q["concept_id"],
+                                   elapsed=3, answer="", dont_know=True)
+                        nxt = wire(diag+"/answer", otok, ans)
+                        replay = wire(diag+"/answer", otok, ans)
+                        require(nxt["work_id"] == replay["work_id"] != q["work_id"] and
+                                nxt["question"] == replay["question"], "replayed Next changed")
+                        wire(diag+"/answer", otok, dict(ans, answer="3", dont_know=False), 409)
+                        done.append("diagnostic replay")
+                        srep["stage"] = "parent pause"
+                        ctrl = "admin/lantern/controls"
+                        resume = {"session_id": q["session_id"]}
+                        wire(ctrl, owner, dict(student_id=oid, action="pause",
+                                               until=str(dt.date.today()+dt.timedelta(days=3))))
+                        paused = wire(diag+"/resume", otok, resume, 409)
+                        require(paused["code"] == "FAMILY_PAUSED", "pause mistaken for stale work")
+                        done.append("parent pause")
+
+                    # Only set eligibility for the other, untouched widget learner. No synthetic credit.
+                    with closing(sqlite3.connect(db)) as c:
+                        require(c.execute("select count(*) from attempts where student_id=?", (oid,)).fetchone() == (1,),
+                                "retry or pause created an extra attempt")
+                        c.execute("update students set diagnostic_completed=1 where id=?", (uid,))
+                        for pre in ("frac.basics.parts", "arith.mult.tables",
+                                    "frac.basics.number_line", "frac.mixed.add", "frac.mixed.sub",
+                                    "arith.div.partial_quotients", "arith.mult.triple", "arith.sub.zeros",
+                                    "frac.sub.same", "arith.div.remainder"):
+                            c.execute("insert into concept_progress(student_id,concept_id,status,attempts) values(?,?,'MASTERED',5)",
+                                      (uid, pre))
+                        c.commit()
+                    with serve(binary, port, db, env):
+                        srep["stage"] = "restart and recovery"
+                        owner = parent()
+                        learners = wire("admin/family/learners", owner)["learners"]
+                        require({x["student_id"] for x in learners} == {uid, oid}
+                                and len({x["profile_code"] for x in learners}) == 2, "guest recovery after restart")
+                        recovered = wire("admin/family/recover", owner, dict(student_id=oid))
+                        require(recovered["student_id"] == oid, "wrong recovered guest")
+                        wire(ctrl, owner, dict(student_id=oid, action="resume"))
+                        current = wire(diag+"/resume", recovered["token"], resume)
+                        require(current["work_id"] == nxt["work_id"] and current["question"] == nxt["question"],
+                                "restart changed current question")
+                        done.append("restart and recovery")
+                        srep["stage"] = "core widget and report"
+                        widget(p, wire, tok, uid, owner, base, saved, done)
+                        export_check(ctx, base, password, done, folder)
+                        plot_fraction(ctx.new_page(), wire, tok, base, saved, done)
+                        working_boxes(ctx.new_page(), wire, tok, base, saved, done)
+                        mixed_picture(ctx.new_page(), wire, tok, base, saved, done)
+                        section_history(ctx.new_page(), wire, tok, base, saved, done)
+                    with serve(binary, port, db, env):
+                        srep["stage"] = "read aloud default and opt-in"
+                        read_aloud_preference(browser, base, password, tail)
+                        srep["stage"] = "late guest handoff"
+                        late_guest_handoff(browser, base, password, uid, db)
+                        tail.append("late guest handoff")
+                finally:
+                    ctx.close()
+                    browser.close()
+            return {"browser": srep["browser"], "head": srep["live"], "tail": tail}
+        except Exception as err:
+            err._sentinel_stage = srep["stage"]
+            raise
+
+    def run_routes_shard():
+        srep = {"live": [], "stage": routes.STAGES[0]}
+        try:
+            _, db, port, base, _ = _setup_shard(binary, env, "routes", routes_port)
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(channel=channel)
+                try:
+                    with serve(binary, port, db, env):
+                        routes.run(browser, base, db, srep)
+                finally:
+                    browser.close()
+            return srep
+        except Exception as err:
+            err._sentinel_stage = srep["stage"]
+            raise
+
+    def run_recovery_shard():
+        srep = {"live": [], "stage": recovery.STAGES[0]}
+        try:
+            folder, db, port, base, password = _setup_shard(binary, env, "recovery", rec_port)
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(channel=channel)
+                ctx = browser.new_context(viewport={"width": 390, "height": 844})
+                ctx.set_default_timeout(8000)
+                wire = _make_wire(ctx, base)
+                try:
+                    # Separate server lifetimes keep the guest creation rate realistic.
+                    # Keep the normal auth, write and throttling policies enabled.
+                    with serve(binary, port, db, env):
+                        recovery.run(browser, base, db, wire, srep)
+                    with serve(binary, port, db, env):
+                        recovery.run_interactions(browser, base, db, wire, srep)
+                    with serve(binary, port, db, env):
+                        recovery.run_handoffs(browser, base, db, wire, srep, password, folder)
+                finally:
+                    ctx.close()
+                    browser.close()
+            return srep
+        except Exception as err:
+            err._sentinel_stage = srep["stage"]
+            raise
+
+    def run_presentation_shard():
+        srep = {"live": [], "stage": presentation.STAGES[0]}
+        try:
+            _, db, port, base, _ = _setup_shard(binary, env, "presentation", pres_port)
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(channel=channel)
+                ctx = browser.new_context(viewport={"width": 390, "height": 844})
+                ctx.set_default_timeout(8000)
+                wire = _make_wire(ctx, base)
+                try:
+                    with serve(binary, port, db, env):
+                        presentation.run(browser, base, db, wire, capture_speech, srep)
+                finally:
+                    ctx.close()
+                    browser.close()
+            return srep
+        except Exception as err:
+            err._sentinel_stage = srep["stage"]
+            raise
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        f_core = pool.submit(run_core_shard)
+        f_routes = pool.submit(run_routes_shard)
+        f_rec = pool.submit(run_recovery_shard)
+        f_pres = pool.submit(run_presentation_shard)
+        try:
+            core_res = f_core.result()
+            routes_res = f_routes.result()
+            rec_res = f_rec.result()
+            pres_res = f_pres.result()
+        except Exception as err:
+            stage = getattr(err, "_sentinel_stage", "")
+            if stage:
+                report["stage"] = stage
+            raise
+    report["browser"] = core_res["browser"]
+    report["curriculum"] = pres_res["curriculum"]
+    report["live"].extend(core_res["head"] + routes_res["live"] + rec_res["live"] + pres_res["live"] + core_res["tail"])
 
 
 def verify_working_save(result, current, concept, question, seq, boxes):
@@ -1124,16 +1272,36 @@ def run(root, channel, reports, env, git_info, catalog=None, validate=None):
             receipt["replay_seed"] = seed
             save()
             sample = dict(env, NIGHTFALL_REPLAY_SEED=str(seed), NIGHTFALL_SENTINEL_FORMS=str(tmp/"forms.json"))
-            tests(root, sample, receipt)
-            require(all(test in receipt["groups"][pkg] and not sub for pkg, test, sub in MAINTENANCE.values()),
-                    "missing maintenance coverage")
-            receipt["maintenance"] = list(MAINTENANCE)
-            receipt["stage"] = "frontend and answer forms"
-            save()
-            receipt["frontend"] = frontend.run(root, tmp, sample)
-            receipt["stage"] = "production build"
-            save()
-            binary = build(root, tmp, env, info["commit"])
+            forms_ready = threading.Event()
+            non_form_suites = [s for s in frontend.SUITES if s != "answerFormat.test.ts"]
+
+            def run_prebrowser_frontend():
+                main_res = frontend.run_suites(root, tmp, sample, non_form_suites,
+                                               out_name="vitest-main.json", max_workers=3)
+                require(forms_ready.wait(timeout=360) and (tmp / "forms.json").exists(),
+                        "forms.json was not produced by Go server tests")
+                forms_res = frontend.run_suites(root, tmp, sample, ["answerFormat.test.ts"],
+                                                out_name="vitest-forms.json", max_workers=1)
+                return frontend.merge_and_verify([main_res, forms_res])
+
+            with ThreadPoolExecutor(max_workers=3) as pre_pool:
+                f_go = pre_pool.submit(tests, root, sample, receipt, forms_ready)
+                f_fe = pre_pool.submit(run_prebrowser_frontend)
+                f_build = pre_pool.submit(build, root, tmp, env, info["commit"])
+                try:
+                    f_go.result()
+                except Exception:
+                    forms_ready.set()
+                    raise
+                require(all(test in receipt["groups"][pkg] and not sub for pkg, test, sub in MAINTENANCE.values()),
+                        "missing maintenance coverage")
+                receipt["maintenance"] = list(MAINTENANCE)
+                receipt["stage"] = "frontend and answer forms"
+                save()
+                receipt["frontend"] = f_fe.result()
+                receipt["stage"] = "production build"
+                save()
+                binary = f_build.result()
             receipt["stage"] = "production browser"
             save()
             live(binary, env, channel, receipt)

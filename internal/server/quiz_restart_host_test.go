@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/chuma-beep/mathua/internal/auth"
@@ -24,6 +25,56 @@ import (
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
+var (
+	cachedLessonsOnce sync.Once
+	cachedLessonsVal  *lessons.Loader
+	cachedLessonsErr  error
+
+	cachedGrade4GraphOnce sync.Once
+	cachedGrade4DAG       *concepts.DAG
+	cachedGrade4Planner   *planning.Planner
+	cachedGrade4GraphErr  error
+)
+
+// cachedRepoLessons loads the immutable repository lesson corpus once per test
+// binary instead of re-reading thousands of read-only files on every server
+// restart in multi-day classroom tests.
+func cachedRepoLessons(t *testing.T) *lessons.Loader {
+	t.Helper()
+	cachedLessonsOnce.Do(func() {
+		cachedLessonsVal, cachedLessonsErr = lessons.Load("../../data/lessons")
+	})
+	if cachedLessonsErr != nil {
+		t.Fatal(cachedLessonsErr)
+	}
+	return cachedLessonsVal
+}
+
+// cachedGrade4Graph loads the immutable Grade 4 concept DAG and course planner
+// once per test binary. Callers must ensure MATHUA_GRADE4=1 is active first.
+func cachedGrade4Graph(t *testing.T) (*concepts.DAG, *planning.Planner) {
+	t.Helper()
+	t.Setenv("MATHUA_GRADE4", "1")
+	cachedGrade4GraphOnce.Do(func() {
+		var d *concepts.DAG
+		d, cachedGrade4GraphErr = concepts.LoadDir("../../data/concepts")
+		if cachedGrade4GraphErr != nil {
+			return
+		}
+		var p *planning.Planner
+		p, cachedGrade4GraphErr = planning.Load("../../data/courses.json", d)
+		if cachedGrade4GraphErr != nil {
+			return
+		}
+		cachedGrade4DAG = d
+		cachedGrade4Planner = p
+	})
+	if cachedGrade4GraphErr != nil {
+		t.Fatal(cachedGrade4GraphErr)
+	}
+	return cachedGrade4DAG, cachedGrade4Planner
+}
+
 type restartHost struct {
 	db  *storage.SQLiteStore
 	app *Server
@@ -38,10 +89,11 @@ func openHostWithLessons(t *testing.T, file string, full bool, loader *lessons.L
 	t.Helper()
 	t.Setenv("MATHUA_GRADE4", "1")
 	var d *concepts.DAG
+	var planner *planning.Planner
 	var err error
 	reg := generator.NewRegistry()
 	if full {
-		d, err = concepts.LoadDir("../../data/concepts")
+		d, planner = cachedGrade4Graph(t)
 		arithmetic.Register(reg)
 		fractions.Register(reg)
 		geometry.Register(reg)
@@ -58,13 +110,6 @@ func openHostWithLessons(t *testing.T, file string, full bool, loader *lessons.L
 	db, err := storage.NewSQLiteStore(file)
 	if err != nil {
 		t.Fatal(err)
-	}
-	var planner *planning.Planner
-	if full {
-		planner, err = planning.Load("../../data/courses.json", d)
-		if err != nil {
-			t.Fatal(err)
-		}
 	}
 	s := New(engine.New(db, d, reg, loader, planner), db, auth.New(db))
 	mux := http.NewServeMux()

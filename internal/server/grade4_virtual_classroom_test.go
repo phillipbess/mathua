@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/auth"
-	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
@@ -26,9 +25,7 @@ import (
 	"github.com/chuma-beep/mathua/internal/generator/geometry"
 	"github.com/chuma-beep/mathua/internal/generator/prealgebra"
 	"github.com/chuma-beep/mathua/internal/generator/statistics"
-	"github.com/chuma-beep/mathua/internal/lessons"
 	"github.com/chuma-beep/mathua/internal/mastery"
-	"github.com/chuma-beep/mathua/internal/planning"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -37,10 +34,7 @@ import (
 func openVCHost(t *testing.T, dbPath string) *restartHost {
 	t.Helper()
 	t.Setenv("MATHUA_GRADE4", "1")
-	d, err := concepts.LoadDir("../../data/concepts")
-	if err != nil {
-		t.Fatal(err)
-	}
+	d, planner := cachedGrade4Graph(t)
 	reg := generator.NewRegistry()
 	arithmetic.Register(reg)
 	fractions.Register(reg)
@@ -48,14 +42,7 @@ func openVCHost(t *testing.T, dbPath string) *restartHost {
 	prealgebra.Register(reg)
 	statistics.Register(reg)
 	reg.SetGrade4(true)
-	loader, err := lessons.Load("../../data/lessons")
-	if err != nil {
-		t.Fatal(err)
-	}
-	planner, err := planning.Load("../../data/courses.json", d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	loader := cachedRepoLessons(t)
 	db, err := storage.NewSQLiteStore(dbPath)
 	if err != nil {
 		t.Fatal(err)

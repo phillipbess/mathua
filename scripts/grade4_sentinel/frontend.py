@@ -120,11 +120,11 @@ def verify(result):
     return counts
 
 
-def run(root, tmp, env):
+def run_suites(root, tmp, env, suite_names, out_name="vitest.json", max_workers=2):
     app = root / "web/next-app"
-    path = tmp / "vitest.json"
-    cmd = ["node", "node_modules/vitest/vitest.mjs", "run", *["test/" + f for f in SUITES],
-           "--maxWorkers=2", "--reporter=json", "--outputFile", str(path)]
+    path = tmp / out_name
+    cmd = ["node", "node_modules/vitest/vitest.mjs", "run", *["test/" + f for f in suite_names],
+           f"--maxWorkers={max_workers}", "--reporter=json", "--outputFile", str(path)]
     result = subprocess.run(cmd, cwd=app, env=env, timeout=480, capture_output=True)
     if result.returncode:
         if path.exists():
@@ -132,6 +132,23 @@ def run(root, tmp, env):
                 if suite.get("status") != "passed":
                     print("Frontend failure in", Path(suite["name"]).name, flush=True)
         raise ValueError("run the Grade 4 frontend suite locally for failure details")
-    counts = verify(json.loads(path.read_bytes()))
+    return json.loads(path.read_bytes())
+
+
+def merge_and_verify(results):
+    merged = {
+        "success": all(r.get("success") is True for r in results),
+        "numTotalTests": sum(int(r.get("numTotalTests", 0)) for r in results),
+        "numPassedTests": sum(int(r.get("numPassedTests", 0)) for r in results),
+        "testResults": [suite for r in results for suite in r.get("testResults", [])],
+    }
+    counts = verify(merged)
+    print("Frontend", sum(counts.values()), "passed", flush=True)
+    return counts
+
+
+def run(root, tmp, env):
+    data = run_suites(root, tmp, env, list(SUITES), out_name="vitest.json", max_workers=2)
+    counts = verify(data)
     print("Frontend", sum(counts.values()), "passed", flush=True)
     return counts
