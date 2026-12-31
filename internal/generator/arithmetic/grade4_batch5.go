@@ -1269,40 +1269,90 @@ func grade4AreaModelProblem(kp int) generator.Problem {
 	}
 }
 
+func pickGrade4TwoByTwoFactors(mode int, difficulty float64) (int, int) {
+	isWorked := func(a, b int) bool {
+		return (a == 38 && b == 26) || (a == 26 && b == 38) ||
+			(a == 40 && b == 25) || (a == 25 && b == 40) ||
+			(a == 24 && b == 16) || (a == 16 && b == 24) ||
+			(a == 38 && b == 23) || (a == 23 && b == 38) ||
+			(a == 23 && b == 14) || (a == 14 && b == 23)
+	}
+	for {
+		var a, b int
+		switch {
+		case difficulty >= 0.65 && mode != 3:
+			if mode == 1 {
+				a = 52 + rand.Intn(47) // 52..98
+				b = 34 + rand.Intn(65) // 34..98
+			} else {
+				a = 42 + rand.Intn(48) // 42..89
+				b = 24 + rand.Intn(55) // 24..78
+			}
+			if rand.Intn(5) == 0 {
+				a = (4 + rand.Intn(6)) * 10 // 40..90
+			}
+		case difficulty >= 0.45 && mode != 3:
+			if mode == 1 {
+				a = 21 + rand.Intn(59) // 21..79
+				b = 21 + rand.Intn(59) // 21..79
+			} else {
+				a = 18 + rand.Intn(51) // 18..68
+				b = 16 + rand.Intn(43) // 16..58
+			}
+			if rand.Intn(5) == 0 {
+				a = (2 + rand.Intn(7)) * 10 // 20..80
+			}
+		default:
+			if mode == 1 {
+				a = 12 + rand.Intn(37) // 12..48
+				b = 12 + rand.Intn(37)
+			} else {
+				a = 12 + rand.Intn(37) // 12..48
+				b = 12 + rand.Intn(27) // 12..38
+			}
+			if a%10 == 0 || b%10 == 0 {
+				continue
+			}
+		}
+		if a%10 == 0 && b%10 == 0 {
+			continue
+		}
+		if isWorked(a, b) {
+			continue
+		}
+		return a, b
+	}
+}
+
 // grade4TwoByTwoProblem serves Grade 4 (4.NBT.5) two-digit by two-digit
 // multiplication split strictly by KP: KP 1 direct exact product, KP 2 word
 // exact product, KP 3 rounded-tens word estimate and KP 0 mixes direct and
-// word exact products.
-func grade4TwoByTwoProblem(kp int) generator.Problem {
+// word exact products. Factor ranges scale cleanly from entry to full Grade 4
+// two-digit range (including multiples of 10 and demanding carries).
+func grade4TwoByTwoProblem(kp int, difficulty float64) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 3 {
 		// Independent review/quiz (kp == 0) assesses exact 2x2 multiplication
 		// (direct or word problem) rather than rounding estimation alone.
 		mode = 1 + rand.Intn(2)
 	}
-	var a, b int
-	for {
-		if mode == 1 {
-			a = 12 + rand.Intn(37) // 12..48
-			b = 12 + rand.Intn(37)
-		} else {
-			a = 12 + rand.Intn(37) // 12..48
-			b = 12 + rand.Intn(27) // 12..38
-		}
-		if a%10 == 0 || b%10 == 0 {
-			continue
-		}
-		if (a == 38 && b == 26) || (a == 26 && b == 38) || (a == 24 && b == 16) || (a == 16 && b == 24) || (a == 38 && b == 23) || (a == 23 && b == 38) || (a == 23 && b == 14) || (a == 14 && b == 23) {
-			continue
-		}
-		break
-	}
+	a, b := pickGrade4TwoByTwoFactors(mode, difficulty)
 	aT, aO := (a/10)*10, a%10
 	bT, bO := (b/10)*10, b%10
 	p1, p2, p3, p4 := aT*bT, aO*bT, aT*bO, aO*bO
 	total := a * b
-	expl := fmt.Sprintf("Split %d = %d + %d and %d = %d + %d. Compute all four partial products: %d x %d = %d, %d x %d = %d, %d x %d = %d and %d x %d = %d. Add them: %d + %d + %d + %d = %d.",
-		a, aT, aO, b, bT, bO, aT, bT, p1, aO, bT, p2, aT, bO, p3, aO, bO, p4, p1, p2, p3, p4, total)
+	var expl string
+	switch {
+	case aO == 0:
+		expl = fmt.Sprintf("Split %d = %d + %d. Compute two partial products: %d x %d = %d and %d x %d = %d. Add them: %d + %d = %d.",
+			b, bT, bO, a, bT, p1, a, bO, p3, p1, p3, total)
+	case bO == 0:
+		expl = fmt.Sprintf("Split %d = %d + %d. Compute two partial products: %d x %d = %d and %d x %d = %d. Add them: %d + %d = %d.",
+			a, aT, aO, aT, b, p1, aO, b, p2, p1, p2, total)
+	default:
+		expl = fmt.Sprintf("Split %d = %d + %d and %d = %d + %d. Compute all four partial products: %d x %d = %d, %d x %d = %d, %d x %d = %d and %d x %d = %d. Add them: %d + %d + %d + %d = %d.",
+			a, aT, aO, b, bT, bO, aT, bT, p1, aO, bT, p2, aT, bO, p3, aO, bO, p4, p1, p2, p3, p4, total)
+	}
 	f := map[string]string{
 		"a": strconv.Itoa(a), "b": strconv.Itoa(b),
 		"product": strconv.Itoa(total), "answer": strconv.Itoa(total),

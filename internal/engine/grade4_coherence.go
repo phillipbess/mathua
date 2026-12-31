@@ -157,6 +157,33 @@ func g4Strip4DigitThousands(s string) string {
 	return b.String()
 }
 
+// g4StripCompareWholeThousands strips thousands commas inside 4-, 5- and
+// 6-digit numbers in an ordered list without merging adjacent list items.
+func g4StripCompareWholeThousands(s, exp string) string {
+	expCommas := strings.Count(exp, ",")
+	if strings.Count(s, ",") <= expCommas && !strings.ContainsAny(s, ";<>") {
+		return g4Strip4DigitThousands(s)
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	digitsInToken := 0
+	for i := 0; i < len(s); i++ {
+		if g4IsASCIIByteDigit(s[i]) {
+			digitsInToken++
+			b.WriteByte(s[i])
+			continue
+		}
+		if s[i] == ',' && digitsInToken >= 1 && digitsInToken <= 3 &&
+			i+3 < len(s) && g4IsASCIIByteDigit(s[i+1]) && g4IsASCIIByteDigit(s[i+2]) && g4IsASCIIByteDigit(s[i+3]) &&
+			(i+4 == len(s) || !g4IsASCIIByteDigit(s[i+4])) {
+			continue
+		}
+		digitsInToken = 0
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
 func g4Round100(n int) int {
 	return ((n + 50) / 100) * 100
 }
@@ -565,7 +592,11 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		}
 		if uRat, ok := g4ParseRat(ans); ok && uRat.Cmp(big.NewRat(eNum, eDen)) == 0 {
 			feedback := "The value matches. Which factor turns the original denominator into the one you need? Multiply the top by that factor too."
-			if strings.Contains(question, "multiplying numerator and denominator by") {
+			if strings.Contains(question, "smaller denominator") {
+				feedback = "The value matches. Divide both the top and bottom by the same factor to reach the smaller denominator."
+			} else if strings.Contains(question, "that has numerator") {
+				feedback = "The value matches. Which factor turns the original numerator into the one you need? Multiply the bottom by that factor too."
+			} else if strings.Contains(question, "multiplying numerator and denominator by") {
 				feedback = "The value matches. Multiply both numerator and denominator by the factor in the question."
 			}
 			return grader.Result{
@@ -574,12 +605,27 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 				Feedback: feedback,
 			}, true
 		}
-		if uInt, err := strconv.ParseInt(g4CleanMath(ans), 10, 64); err == nil && uInt == eNum {
-			return grader.Result{
-				Correct:  false,
-				Score:    0,
-				Feedback: fmt.Sprintf("%d is the right numerator. Write the full fraction with denominator %d.", eNum, eDen),
-			}, true
+		if uInt, err := strconv.ParseInt(g4CleanMath(ans), 10, 64); err == nil {
+			if strings.Contains(question, "that has numerator") && uInt == eDen {
+				return grader.Result{
+					Correct:  false,
+					Score:    0,
+					Feedback: fmt.Sprintf("%d is the right denominator. Write the full fraction with numerator %d.", eDen, eNum),
+				}, true
+			}
+			if !strings.Contains(question, "that has numerator") && uInt == eNum {
+				return grader.Result{
+					Correct:  false,
+					Score:    0,
+					Feedback: fmt.Sprintf("%d is the right numerator. Write the full fraction with denominator %d.", eNum, eDen),
+				}, true
+			}
+		}
+		if strings.Contains(question, "smaller denominator") {
+			return grader.Result{Correct: false, Score: 0, Feedback: "The denominator got smaller. Divide both the top and bottom by the same factor."}, true
+		}
+		if strings.Contains(question, "that has numerator") {
+			return grader.Result{Correct: false, Score: 0, Feedback: "What changed on the top? Use the same factor on the bottom."}, true
 		}
 		return grader.Result{Correct: false, Score: 0, Feedback: "What changed on the bottom? Use the same factor on the top."}, true
 
@@ -1373,9 +1419,9 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		return grader.Result{}, false
 
 	case "arith.compare.whole":
-		// KP 2: Order 3 whole numbers least to greatest; strip 4-digit thousands
-		// commas safely and accept commas, semicolons or "<" separators.
-		norm := g4Strip4DigitThousands(g4CleanMath(ans))
+		// KP 2: Order 3 whole numbers least to greatest; strip thousands commas
+		// safely (4-, 5- and 6-digit) and accept commas, semicolons or "<" separators.
+		norm := g4StripCompareWholeThousands(g4CleanMath(ans), exp)
 		norm = strings.NewReplacer(";", ",", "<", ",").Replace(norm)
 		return e.gr.Grade(grader.GradingTuple, exp, norm), true
 
@@ -1940,6 +1986,9 @@ func g4PracticeStrategy(id, question string) string {
 	case "arith.div.long":
 		return "Multiply the quotient by the divisor and add any remainder. Does that give the starting number?"
 	case "arith.div.interpret_remainder":
+		if strings.Contains(lowQ, "left over") {
+			return "Multiply the full groups by the size of one group. How many are left over from the starting total?"
+		}
 		if strings.Contains(lowQ, " full ") {
 			return "Multiply your group count by the size of one group. Is there enough for every group to be full? Could you fill one more?"
 		}
@@ -3545,6 +3594,12 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if err1 == nil && err2 == nil && per > 0 && total >= per {
 					q := total / per
 					rem := total % per
+					if strings.Contains(low, "left over") && exp == rem {
+						if sub == q || sub == q+1 {
+							return fmt.Sprintf("%d counts groups, not leftovers. Multiply %d full groups of %d and check how many of the %d are left over.", sub, q, per, total)
+						}
+						return ""
+					}
 					isFullOnly := strings.Contains(low, "how many full") || strings.Contains(low, "completely full") || strings.Contains(low, "can be filled")
 					if !isFullOnly && rem > 0 && exp == q+1 && sub == q {
 						return fmt.Sprintf("%d full groups hold %d, leaving %d still outside. Does that leftover need one more?", q, q*per, rem)
@@ -4433,13 +4488,16 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				d1 := len(strings.ReplaceAll(nums[0], ",", ""))
 				d2 := len(strings.ReplaceAll(nums[1], ",", ""))
 				if d1 != d2 {
-					return "Compare the number of digits first: a 4-digit number has thousands, while a 3-digit number has 0 thousands."
+					if d1 <= 4 && d2 <= 4 {
+						return "Compare the number of digits first: a 4-digit number has thousands, while a 3-digit number has 0 thousands."
+					}
+					return "Compare the number of digits first: a whole number with more digits has a larger leading place value."
 				}
 			}
-			return "Compare place by place from left to right (thousands, then hundreds, then tens and ones) to find the first place where the digits differ."
+			return "Compare place by place from left to right starting at the largest place value to find the first place where the digits differ."
 		}
 		expParts := strings.Split(strings.TrimSpace(expected), ",")
-		norm := g4Strip4DigitThousands(g4CleanMath(answer))
+		norm := g4StripCompareWholeThousands(g4CleanMath(answer), expected)
 		norm = strings.NewReplacer(";", ",", "<", ",", ">", ",").Replace(norm)
 		rawGot := strings.Split(norm, ",")
 		var gotParts []string
@@ -4454,7 +4512,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				return "That lists the numbers from greatest to least. Check the prompt: order them from least to greatest."
 			}
 			if len(expParts[0]) < len(expParts[1]) && gotParts[0] != expParts[0] {
-				return "Compare digit counts first: a 3-digit number has 0 thousands, so it is smaller than any 4-digit number."
+				if len(expParts[0]) == 3 && len(expParts[1]) == 4 {
+					return "Compare digit counts first: a 3-digit number has 0 thousands, so it is smaller than any 4-digit number."
+				}
+				return "Compare digit counts first: a whole number with fewer digits is always smaller than one with more digits."
 			}
 			wantSet := map[string]int{expParts[0]: 1, expParts[1]: 1, expParts[2]: 1}
 			sameTriple := true

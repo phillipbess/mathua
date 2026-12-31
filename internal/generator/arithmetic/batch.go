@@ -65,7 +65,7 @@ type compareWholeGen struct{}
 
 func (g *compareWholeGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	if ctx.Grade4 {
-		return grade4CompareWholeProblem(ctx.KPOrdinal)
+		return grade4CompareWholeProblem(ctx.KPOrdinal, ctx.Difficulty)
 	}
 	a := rand.Intn(9900) + 100
 	b := rand.Intn(9900) + 100
@@ -358,32 +358,26 @@ func (g *interpretRemainderGen) Generate(ctx generator.GeneratorContext) generat
 			(tot == 48 && (p == 6 || p == 8)) ||
 			(p == 6 && (tot == 35 || tot == 24 || tot == 25))
 	}
-	total := rand.Intn(80) + 20 // 20..99
-	per := rand.Intn(7) + 3     // 3..9
-	if g4 && rand.Intn(3) == 0 {
-		// Include exact fits (remainder 0) under Grade 4 so blindly adding 1
-		// on "needed" items fails when nothing is left over.
-		for {
-			q := rand.Intn(8) + 3 // 3..10
-			total = q * per
-			if !isWorkedRemainder(total, per) {
-				break
-			}
-		}
-	} else {
-		for total%per == 0 || (g4 && isWorkedRemainder(total, per)) {
-			total = rand.Intn(80) + 20
-		}
-	}
-	quotient := total / per
-	remainder := total % per
 	mode := "full"
 	if ctx.KPOrdinal == 1 {
 		mode = "full"
 	} else if ctx.KPOrdinal >= 2 {
 		mode = "needed"
+	} else if g4 && ctx.Difficulty >= 0.65 {
+		switch rand.Intn(3) {
+		case 1:
+			mode = "needed"
+		case 2:
+			mode = "leftover"
+		}
 	} else if rand.Intn(2) == 0 {
 		mode = "needed"
+	}
+	total, per := drawRemainderPair(g4, ctx.Difficulty, mode, isWorkedRemainder)
+	quotient := total / per
+	remainder := total % per
+	if mode == "leftover" {
+		return buildLeftoverRemainderProblem(c, total, per, quotient, remainder)
 	}
 	answer := quotient
 	if mode == "needed" && remainder > 0 {
@@ -524,11 +518,67 @@ func shapeOf(parenthesized bool) string {
 	return "the negative sign is outside the parentheses"
 }
 
-func remainderRule(mode string) string {
-	if mode == "needed" {
-		return "Every item must fit, so add one to the quotient."
+func drawRemainderPair(g4 bool, difficulty float64, mode string, isWorked func(int, int) bool) (int, int) {
+	per := rand.Intn(7) + 3 // 3..9
+	minTot, span := 20, 80  // 20..99
+	minQ, spanQ := 3, 8     // 3..10
+	if g4 && difficulty >= 0.65 {
+		minTot, span = 45, 145 // 45..189
+		minQ, spanQ = 12, 14   // 12..25
 	}
-	return "Only full groups count, so keep the quotient."
+	if g4 && mode != "leftover" && rand.Intn(3) == 0 {
+		// Include exact fits (remainder 0) under Grade 4 so blindly adding 1
+		// on "needed" items fails when nothing is left over.
+		for {
+			q := rand.Intn(spanQ) + minQ
+			total := q * per
+			if !isWorked(total, per) {
+				return total, per
+			}
+		}
+	}
+	for {
+		total := rand.Intn(span) + minTot
+		if total%per != 0 && (!g4 || !isWorked(total, per)) {
+			return total, per
+		}
+	}
+}
+
+func buildLeftoverRemainderProblem(c remainderContext, total, per, quotient, remainder int) generator.Problem {
+	q := fmt.Sprintf("You pack %d %s with %d %s in each %s. After filling as many full %s as possible, how many %s are left over?",
+		total, c.item, per, c.item, c.containerOne, c.container, c.item)
+	if c.people {
+		q = fmt.Sprintf("There are %d %s, and each %s holds %d %s. After filling as many full %s as possible, how many %s are left over?",
+			total, c.item, c.containerOne, per, c.item, c.container, c.item)
+	}
+	remItem := c.item
+	if remainder == 1 {
+		remItem = c.itemOne
+	}
+	expl := fmt.Sprintf("\\(%d \\times %d = %d\\) %s fill %d %s, leaving \\(%d - %d = %d\\) %s left over.",
+		per, quotient, per*quotient, c.item, quotient, c.container, total, per*quotient, remainder, remItem)
+	return generator.Problem{
+		Question:    q,
+		Answer:      strconv.Itoa(remainder),
+		Explanation: expl,
+		Facts: map[string]string{
+			"total": strconv.Itoa(total), "per": strconv.Itoa(per),
+			"quotient": strconv.Itoa(quotient), "remainder": strconv.Itoa(remainder),
+			"mode": "leftover", "answer": strconv.Itoa(remainder), "item": c.item, "container": c.container, "rule": remainderRule("leftover"),
+		},
+	}
+}
+
+func remainderRule(mode string) string {
+	switch mode {
+	case "needed":
+		return "Every item must fit, so add one to the quotient."
+	case "leftover":
+		return "The question asks for the leftover items, so use the remainder."
+	default:
+		return "Only full groups count, so keep the quotient."
+	}
 }
 
 func abs(n int) int {

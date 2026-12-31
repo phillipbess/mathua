@@ -36,7 +36,7 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 	switch g.kind {
 	case "mult_two_by_two":
 		if ctx.Grade4 {
-			return grade4TwoByTwoProblem(ctx.KPOrdinal)
+			return grade4TwoByTwoProblem(ctx.KPOrdinal, ctx.Difficulty)
 		}
 		switch o {
 		case 1:

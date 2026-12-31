@@ -30,7 +30,8 @@ var (
 	vc2x2FracPairRe  = regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}\s*\\_\\_\s*\\frac\{(\d+)\}\{(\d+)\}`)
 	vc2x2FracAddSub  = regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}\s*([+\-−])\s*\\frac\{(\d+)\}\{(\d+)\}`)
 	vc2x2FracOneRe   = regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}`)
-	vc2x2EquivDenRe  = regexp.MustCompile(`with denominator (\d+)`)
+	vc2x2EquivDenRe  = regexp.MustCompile(`with (?:smaller )?denominator (\d+)`)
+	vc2x2EquivNumRe  = regexp.MustCompile(`that has numerator (\d+)`)
 	vc2x2NumLineRe   = regexp.MustCompile(`split into (\d+) equal jumps\. a point sits (\d+) jumps? to the (right of 0|left of 1)`)
 	vc2x2OrderOpsRe  = regexp.MustCompile(`evaluate:\s*(\d+)\s*([+\-x×])\s*(\d+)\s*([+\-x×])\s*(\d+)`)
 	vc2x2IsFactorRe  = regexp.MustCompile(`is\s+(\d+)\s+a\s+factor\s+of\s+(\d+)\?`)
@@ -2287,6 +2288,9 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			total, _ := strconv.Atoi(nums[0])
 			per, _ := strconv.Atoi(nums[1])
 			if per > 0 {
+				if strings.Contains(low, "left over") {
+					return strconv.Itoa(total % per), true
+				}
 				if strings.Contains(low, "needed to hold all") || strings.Contains(low, "needed for everyone") || strings.Contains(low, "needed to fit every") {
 					return strconv.Itoa((total + per - 1) / per), true
 				}
@@ -2626,16 +2630,30 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 	}
 
-	// Equivalent fractions ("A strip has \frac{a}{b} shaded. Write the same amount as a fraction with denominator D.").
-	if conceptID == "frac.basics.equivalent" || strings.Contains(low, "with denominator") {
+	// Equivalent fractions (scale-up, scale-down smaller denominator or target numerator).
+	if conceptID == "frac.basics.equivalent" || strings.Contains(low, "with denominator") || strings.Contains(low, "smaller denominator") || strings.Contains(low, "that has numerator") {
 		fm := vc2x2FracOneRe.FindStringSubmatch(q)
-		dm := vc2x2EquivDenRe.FindStringSubmatch(low)
-		if fm != nil && dm != nil {
+		if fm != nil {
 			n, e1 := strconv.Atoi(fm[1])
 			d, e2 := strconv.Atoi(fm[2])
-			td, e3 := strconv.Atoi(dm[1])
-			if e1 == nil && e2 == nil && e3 == nil && d > 0 && td%d == 0 {
-				return fmt.Sprintf("%d/%d", n*(td/d), td), true
+			if e1 == nil && e2 == nil && d > 0 {
+				if dm := vc2x2EquivDenRe.FindStringSubmatch(low); dm != nil {
+					td, e3 := strconv.Atoi(dm[1])
+					if e3 == nil && td > 0 {
+						if td%d == 0 {
+							return fmt.Sprintf("%d/%d", n*(td/d), td), true
+						}
+						if d%td == 0 && n%(d/td) == 0 {
+							return fmt.Sprintf("%d/%d", n/(d/td), td), true
+						}
+					}
+				}
+				if nm := vc2x2EquivNumRe.FindStringSubmatch(low); nm != nil {
+					tn, e3 := strconv.Atoi(nm[1])
+					if e3 == nil && n > 0 && tn%n == 0 {
+						return fmt.Sprintf("%d/%d", tn, d*(tn/n)), true
+					}
+				}
 			}
 		}
 	}

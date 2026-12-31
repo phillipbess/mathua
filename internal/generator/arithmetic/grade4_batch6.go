@@ -240,10 +240,164 @@ func grade4PlaceExpandedProblem(kp int) generator.Problem {
 // digit-count traps, same-leading-digit swaps, true expanded = AND false
 // expanded traps so "+ means =" fails), KP 2 orders 3 tricky numbers least to
 // greatest and KP 0 mixes both.
-func grade4CompareWholeProblem(kp int) generator.Problem {
+// grade4CompareWholeUpperCmp serves upper Grade 4 (4.NBT.2) multi-digit whole
+// number comparisons up to 999,999 when difficulty >= 0.5.
+func grade4CompareWholeUpperCmp(kp int) generator.Problem {
+	var leftLabel, rightLabel, op, reason string
+	var leftVal, rightVal int
+	switch rand.Intn(5) {
+	case 0: // Digit-count trap: 5-digit starting with 8 or 9 vs 6-digit starting with 1 or 2.
+		small := (8+rand.Intn(2))*10000 + (1+rand.Intn(8))*1000 + rand.Intn(900)
+		big := (1+rand.Intn(2))*100000 + rand.Intn(9000)
+		leftVal, rightVal = small, big
+		if rand.Intn(2) == 0 {
+			leftVal, rightVal = rightVal, leftVal
+		}
+		leftLabel, rightLabel = g4CommaInt(leftVal), g4CommaInt(rightVal)
+		if leftVal < rightVal {
+			op = "<"
+			reason = fmt.Sprintf("%s has 5 digits while %s has 6 digits, so %s < %s.", leftLabel, rightLabel, leftLabel, rightLabel)
+		} else {
+			op = ">"
+			reason = fmt.Sprintf("%s has 6 digits while %s has 5 digits, so %s > %s.", leftLabel, rightLabel, leftLabel, rightLabel)
+		}
+	case 1: // Same hundred-thousands, swapped ten-thousands and thousands.
+		ht := 2 + rand.Intn(7)
+		d1 := 1 + rand.Intn(8)
+		d2 := 1 + rand.Intn(8)
+		for d2 == d1 {
+			d2 = 1 + rand.Intn(8)
+		}
+		tail := (1 + rand.Intn(8)) * 100
+		leftVal = ht*100000 + d1*10000 + d2*1000 + tail
+		rightVal = ht*100000 + d2*10000 + d1*1000 + tail
+		leftLabel, rightLabel = g4CommaInt(leftVal), g4CommaInt(rightVal)
+		if leftVal < rightVal {
+			op = "<"
+			reason = fmt.Sprintf("Both have %d hundred-thousands, so compare ten-thousands: %d0,000 < %d0,000, giving %s < %s.", ht, d1, d2, leftLabel, rightLabel)
+		} else {
+			op = ">"
+			reason = fmt.Sprintf("Both have %d hundred-thousands, so compare ten-thousands: %d0,000 > %d0,000, giving %s > %s.", ht, d1, d2, leftLabel, rightLabel)
+		}
+	case 2: // Same hundred-thousands and ten-thousands, later-place hundreds/tens swap.
+		lead := (10 + rand.Intn(85)) * 10000
+		th := 1 + rand.Intn(8)
+		d1 := 1 + rand.Intn(8)
+		d2 := 1 + rand.Intn(8)
+		for d2 == d1 {
+			d2 = 1 + rand.Intn(8)
+		}
+		leftVal = lead + th*1000 + d1*100 + d2*10
+		rightVal = lead + th*1000 + d2*100 + d1*10
+		leftLabel, rightLabel = g4CommaInt(leftVal), g4CommaInt(rightVal)
+		if leftVal < rightVal {
+			op = "<"
+			reason = fmt.Sprintf("The thousands period matches, so compare hundreds: %d00 < %d00, giving %s < %s.", d1, d2, leftLabel, rightLabel)
+		} else {
+			op = ">"
+			reason = fmt.Sprintf("The thousands period matches, so compare hundreds: %d00 > %d00, giving %s > %s.", d1, d2, leftLabel, rightLabel)
+		}
+	case 3: // True 6-digit expanded-vs-standard equality.
+		ht := 2 + rand.Intn(7)
+		th := 1 + rand.Intn(8)
+		h := 1 + rand.Intn(8)
+		val := ht*100000 + th*1000 + h*100
+		expStr := fmt.Sprintf("%s + %s + %d", g4CommaInt(ht*100000), g4CommaInt(th*1000), h*100)
+		stdStr := g4CommaInt(val)
+		leftVal, rightVal = val, val
+		if rand.Intn(2) == 0 {
+			leftLabel, rightLabel = stdStr, expStr
+		} else {
+			leftLabel, rightLabel = expStr, stdStr
+		}
+		op = "="
+		reason = fmt.Sprintf("Combine the expanded form: %s = %s, so both sides have the exact same value (%s = %s).", expStr, stdStr, leftLabel, rightLabel)
+	default: // False 6-digit expanded trap (ten-thousands vs thousands).
+		ht := 2 + rand.Intn(7)
+		d := 1 + rand.Intn(8)
+		bigVal := ht*100000 + d*10000
+		smallVal := ht*100000 + d*1000
+		expSmall := fmt.Sprintf("%s + %s", g4CommaInt(ht*100000), g4CommaInt(d*1000))
+		if rand.Intn(2) == 0 {
+			leftVal, rightVal = bigVal, smallVal
+			leftLabel, rightLabel = g4CommaInt(bigVal), expSmall
+			op = ">"
+			reason = fmt.Sprintf("%s equals %s (not %s). Comparing ten-thousands: %d0,000 > 0, so %s > %s.", expSmall, g4CommaInt(smallVal), g4CommaInt(bigVal), d, leftLabel, rightLabel)
+		} else {
+			leftVal, rightVal = smallVal, bigVal
+			leftLabel, rightLabel = expSmall, g4CommaInt(bigVal)
+			op = "<"
+			reason = fmt.Sprintf("%s equals %s (not %s). Comparing ten-thousands: 0 < %d0,000, so %s < %s.", expSmall, g4CommaInt(smallVal), g4CommaInt(bigVal), d, leftLabel, rightLabel)
+		}
+	}
+	choiceMap := map[string]string{">": "greater than (>)", "<": "less than (<)", "=": "equal to (=)"}
+	correct := choiceMap[op]
+	var others []string
+	for _, k := range []string{">", "<", "="} {
+		if k != op {
+			others = append(others, choiceMap[k])
+		}
+	}
+	p := generator.MultipleChoice(
+		fmt.Sprintf("Compare %s and %s. Choose the symbol that makes %s ___ %s true.", leftLabel, rightLabel, leftLabel, rightLabel),
+		correct, others[0], others[1],
+	)
+	p.Explanation = reason
+	p.Facts = map[string]string{"left": leftLabel, "right": rightLabel, "op": op, "answer": correct}
+	p.KPOrdinal = kp
+	return p
+}
+
+// grade4CompareWholeUpperOrder serves upper Grade 4 (4.NBT.2) ordering of three
+// 5- and 6-digit numbers up to 999,999 when difficulty >= 0.5.
+func grade4CompareWholeUpperOrder(kp int) generator.Problem {
+	ht := 2 + rand.Intn(7)
+	d1 := 1 + rand.Intn(8)
+	d2 := 1 + rand.Intn(8)
+	for d2 == d1 {
+		d2 = 1 + rand.Intn(8)
+	}
+	var nums []int
+	if rand.Intn(2) == 0 {
+		nums = []int{
+			(8+rand.Intn(2))*10000 + d1*1000 + 400,
+			100000 + d1*1000 + 200,
+			100000 + d2*10000 + 200,
+		}
+	} else {
+		nums = []int{
+			ht*100000 + d1*10000 + d2*1000 + 500,
+			ht*100000 + d2*10000 + d1*1000 + 500,
+			ht*100000 + d1*1000 + d2*100,
+		}
+	}
+	ordered := append([]int(nil), nums...)
+	sort.Ints(ordered)
+	perms := [][3]int{{0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}
+	perm := perms[rand.Intn(len(perms))]
+	shown := []int{ordered[perm[0]], ordered[perm[1]], ordered[perm[2]]}
+	answer := fmt.Sprintf("%d,%d,%d", ordered[0], ordered[1], ordered[2])
+	display := fmt.Sprintf("%s; %s; %s", g4CommaInt(shown[0]), g4CommaInt(shown[1]), g4CommaInt(shown[2]))
+	orderedDisp := fmt.Sprintf("%s, %s, %s", g4CommaInt(ordered[0]), g4CommaInt(ordered[1]), g4CommaInt(ordered[2]))
+	return generator.Problem{
+		Question:    fmt.Sprintf("Order these numbers from least to greatest: %s. Enter them separated by commas (for example 985, 1024, 4280).", display),
+		Answer:      answer,
+		Explanation: fmt.Sprintf("Compare digit counts first, then place by place from left to right: %s < %s < %s (so %s).", g4CommaInt(ordered[0]), g4CommaInt(ordered[1]), g4CommaInt(ordered[2]), orderedDisp),
+		Facts:       map[string]string{"numbers": display, "ordered": answer, "answer": answer},
+		KPOrdinal:   kp,
+	}
+}
+
+func grade4CompareWholeProblem(kp int, difficulty float64) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 2 {
 		mode = 1 + rand.Intn(2)
+	}
+	if difficulty >= 0.5 {
+		if mode == 1 {
+			return grade4CompareWholeUpperCmp(kp)
+		}
+		return grade4CompareWholeUpperOrder(kp)
 	}
 	if mode == 1 {
 		var leftLabel, rightLabel, op, reason string

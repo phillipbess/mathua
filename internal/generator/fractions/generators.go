@@ -287,6 +287,47 @@ func (g *fracEquivalentGen) Generate(ctx generator.GeneratorContext) generator.P
 			"mult": strconv.Itoa(mult), "eq_num": strconv.Itoa(num * mult), "eq_den": strconv.Itoa(targetDen),
 		}
 		var q, g4Expl string
+		if ctx.Difficulty >= 0.5 {
+			switch rand.Intn(4) {
+			case 0:
+				facts["kind"] = "scale_down"
+				q = fmt.Sprintf("A strip has \\(\\frac{%d}{%d}\\) shaded. Write an equivalent fraction with smaller denominator %d.", num*mult, targetDen, den)
+				g4Expl = fmt.Sprintf("To change denominator %d into smaller denominator %d, divide by %d (%d ÷ %d = %d). Divide the numerator by %d too: %d ÷ %d = %d, giving %d/%d.", targetDen, den, mult, targetDen, den, mult, mult, num*mult, mult, num, num, den)
+				return generator.Problem{
+					Question:    q,
+					Answer:      fracStr(num, den),
+					Explanation: g4Expl,
+					Facts: map[string]string{
+						"num": strconv.Itoa(num * mult), "den": strconv.Itoa(targetDen),
+						"mult": strconv.Itoa(mult), "eq_num": strconv.Itoa(num), "eq_den": strconv.Itoa(den),
+						"kind": "scale_down",
+					},
+				}
+			case 1:
+				facts["kind"] = "missing_denominator"
+				q = fmt.Sprintf("Write a fraction equal to \\(\\frac{%d}{%d}\\) that has numerator %d.", num, den, num*mult)
+				g4Expl = fmt.Sprintf("To change numerator %d into %d, multiply by %d (%d ÷ %d = %d). Multiply the denominator by %d too: %d × %d = %d, giving %d/%d.", num, num*mult, mult, num*mult, num, mult, mult, den, mult, targetDen, num*mult, targetDen)
+				return generator.Problem{
+					Question:    q,
+					Answer:      goal,
+					Explanation: g4Expl,
+					Facts:       facts,
+				}
+			case 2:
+				if rand.Intn(2) == 0 {
+					tNum := 1 + rand.Intn(9)
+					return generator.Problem{
+						Question:    fmt.Sprintf("Write a fraction equal to \\(\\frac{%d}{10}\\) with denominator 100.", tNum),
+						Answer:      fracStr(tNum*10, 100),
+						Explanation: fmt.Sprintf("Splitting each tenth into 10 hundredths multiplies both parts by 10: %d × 10 = %d and 10 × 10 = 100, giving %d/100.", tNum, tNum*10, tNum*10),
+						Facts: map[string]string{
+							"num": strconv.Itoa(tNum), "den": "10", "mult": "10",
+							"eq_num": strconv.Itoa(tNum * 10), "eq_den": "100", "kind": "tenths_hundredths",
+						},
+					}
+				}
+			}
+		}
 		switch rand.Intn(3) {
 		case 0:
 			facts["kind"] = "strip"
