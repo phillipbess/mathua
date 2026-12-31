@@ -1179,23 +1179,42 @@ def short_round_contrast_and_reload(browser, base, db, wire):
         page = ctx.new_page()
         page.set_default_timeout(12000)
 
-        # 1. Place value to hundreds KP 1: ones-digit first -> place_contrast serves hundreds digit -> reload keeps it -> finishes in 2 successes.
+        # 1. Place value to hundreds KP 1 (G22a): miss tens digit -> exact place_hundreds_tens retry survives reload -> answer tens right -> place_contrast serves hundreds digit -> finishes in 3 attempts (0, 1, 1).
         place_cid = "arith.place.hundreds"
-        ones_item = None
-        for _ in range(4):
+        tens_item = None
+        for _ in range(6):
             batch = wire(f"lessons/{place_cid}/practice?kp_ordinal=1&count=12", token)["questions"]
             for q in batch:
                 m = re.search(r"In the number (\d+), what is the value of the digit (\d+)\?", q["question"])
-                if m and int(m.group(1)) % 10 == int(m.group(2)):
-                    ones_item = (q, m.group(2))
+                if m and (int(m.group(1)) // 10) % 10 == int(m.group(2)) and int(m.group(2)) > 0:
+                    tens_item = (q, m.group(2))
                     break
-            if ones_item:
+            if tens_item:
                 break
-        require(ones_item is not None, "place hundreds ones-digit control not reached")
-        bookmark(wire, token, place_cid, 1, ones_item[0])
+        require(tens_item is not None, "place hundreds tens-digit control not reached")
+        bookmark(wire, token, place_cid, 1, tens_item[0])
         page.goto(base + "/learn?concept=" + place_cid)
-        expect(page.get_by_text(ones_item[0]["question"], exact=True).first).to_be_visible()
-        page.get_by_role("textbox", name="Your answer", exact=True).fill(ones_item[1])
+        expect(page.get_by_text(tens_item[0]["question"], exact=True).first).to_be_visible()
+        # Enter the bare digit (e.g. 3 instead of 30) to trigger exact tens-place retry.
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(tens_item[1])
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{place_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("focus") == ["place_hundreds_tens"]) as got_tens_retry:
+            page.get_by_role("button", name="Check", exact=True).click()
+        require(got_tens_retry.value.status == 200, "place_hundreds_tens retry refused")
+        tens_retry = got_tens_retry.value.json()["questions"][0]["question"]
+        mt = re.search(r"In the number (\d+), what is the value of the digit (\d+)\?", tens_retry)
+        require(mt is not None and tens_retry != tens_item[0]["question"] and (int(mt.group(1)) // 10) % 10 == int(mt.group(2)),
+                f"place_hundreds_tens did not serve a fresh tens digit: {tens_retry}")
+        deadline = time.monotonic() + 5
+        while True:
+            st = wire(STATE + "?concept=" + place_cid, token).get("state") or {}
+            if st.get("retry_focus") == "place_hundreds_tens" and (st.get("pending_question") or {}).get("question") == tens_retry:
+                break
+            require(time.monotonic() < deadline, "place_hundreds_tens retry did not reach durable storage")
+            page.wait_for_timeout(100)
+        page.reload()
+        expect(page.get_by_text(tens_retry, exact=True).first).to_be_visible()
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(str(int(mt.group(2)) * 10))
         with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{place_cid}/practice" and
                                   parse_qs(urlsplit(r.url).query).get("focus") == ["place_contrast"]) as got_place:
             page.get_by_role("button", name="Check", exact=True).click()
@@ -1204,33 +1223,25 @@ def short_round_contrast_and_reload(browser, base, db, wire):
         m2 = re.search(r"In the number (\d+), what is the value of the digit (\d+)\?", next_place)
         require(m2 is not None and int(m2.group(1)) // 100 == int(m2.group(2)),
                 f"place_contrast did not serve hundreds digit: {next_place}")
-        deadline = time.monotonic() + 5
-        while True:
-            st = wire(STATE + "?concept=" + place_cid, token).get("state") or {}
-            if (st.get("pending_question") or {}).get("question") == next_place:
-                break
-            require(time.monotonic() < deadline, "place_contrast prompt did not reach durable storage")
-            page.wait_for_timeout(100)
-        page.reload()
         expect(page.get_by_text(next_place, exact=True).first).to_be_visible()
         page.get_by_role("textbox", name="Your answer", exact=True).fill(str(int(m2.group(2)) * 100))
         page.get_by_role("button", name="Check", exact=True).click()
         expect(page.get_by_role("region", name="Lesson complete")).to_be_visible()
 
-        # 2. Division concept KP 1: sharing unit miss -> fresh sharing unit retry with varied quotient -> reload -> div_contrast sharing calc with varied quotient.
+        # 2. Division concept KP 1 (G23a): sharing unit miss -> fresh sharing unit retry with varied quotient -> reload -> div_contrast sharing calc avoiding both prior printed facts.
         div_cid = "arith.div.concept"
         unit_item = None
         for _ in range(4):
             batch = wire(f"lessons/{div_cid}/practice?kp_ordinal=1&count=12", token)["questions"]
             for q in batch:
-                m = re.search(r"shared equally among \d+ rows\. What does \d+ ÷ \d+ = (\d+) count\?", q["question"])
+                m = re.search(r"We have (\d+) lights shared equally among (\d+) rows\. What does \d+ ÷ \d+ = (\d+) count\?", q["question"])
                 if m:
-                    unit_item = (q, int(m.group(1)))
+                    unit_item = (q, (int(m.group(1)), int(m.group(2))), int(m.group(3)))
                     break
             if unit_item:
                 break
         require(unit_item is not None, "division sharing unit control not reached")
-        q1_text, q1_quot = unit_item[0]["question"], unit_item[1]
+        q1_text, q1_pair, q1_quot = unit_item[0]["question"], unit_item[1], unit_item[2]
         wrong_letter = next(k for k, label in choices(q1_text).items() if "rows of lights" in label)
         bookmark(wire, token, div_cid, 1, unit_item[0])
         page.goto(base + "/learn?concept=" + div_cid)
@@ -1241,10 +1252,10 @@ def short_round_contrast_and_reload(browser, base, db, wire):
             page.get_by_role("button", name="Check", exact=True).click()
         require(got_retry.value.status == 200, "div_sharing_unit retry refused")
         retry_q = got_retry.value.json()["questions"][0]["question"]
-        rm = re.search(r"shared equally among \d+ rows\. What does \d+ ÷ \d+ = (\d+) count\?", retry_q)
-        require(rm is not None and int(rm.group(1)) != q1_quot,
+        rm = re.search(r"We have (\d+) lights shared equally among (\d+) rows\. What does \d+ ÷ \d+ = (\d+) count\?", retry_q)
+        require(rm is not None and int(rm.group(3)) != q1_quot and (int(rm.group(1)), int(rm.group(2))) != q1_pair,
                 f"division sharing unit retry lost unit form or repeated quotient {q1_quot}: {retry_q}")
-        q2_quot = int(rm.group(1))
+        q2_pair, q2_quot = (int(rm.group(1)), int(rm.group(2))), int(rm.group(3))
         deadline = time.monotonic() + 5
         while True:
             st = wire(STATE + "?concept=" + div_cid, token).get("state") or {}
@@ -1262,8 +1273,9 @@ def short_round_contrast_and_reload(browser, base, db, wire):
         require(got_calc.value.status == 200, "div_contrast request refused")
         calc_q = got_calc.value.json()["questions"][0]["question"]
         cm = re.search(r"We have (\d+) lights shared equally among (\d+) rows\. How many lights are in each row\?", calc_q)
-        require(cm is not None and int(cm.group(1)) // int(cm.group(2)) != q2_quot,
-                f"div_contrast did not serve fresh sharing calculation with varied quotient != {q2_quot}: {calc_q}")
+        require(cm is not None and int(cm.group(1)) // int(cm.group(2)) != q2_quot
+                and (int(cm.group(1)), int(cm.group(2))) not in (q1_pair, q2_pair),
+                f"div_contrast repeated an earlier printed fact or quotient: {calc_q}")
         q3_ans = str(int(cm.group(1)) // int(cm.group(2)))
         expect(page.get_by_text(calc_q, exact=True).first).to_be_visible()
         page.get_by_role("textbox", name="Your answer", exact=True).fill(q3_ans)
@@ -1281,7 +1293,7 @@ def short_round_contrast_and_reload(browser, base, db, wire):
                                (uid, place_cid)).fetchall()
         div_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
                              (uid, div_cid)).fetchall()
-        require(place_rows == [(1, "practice"), (1, "practice")],
+        require(place_rows == [(0, "practice"), (1, "practice"), (1, "practice")],
                 f"unexpected place hundreds rows: {place_rows}")
         require(div_rows == [(0, "practice"), (1, "practice"), (1, "practice")],
                 f"unexpected division rows: {div_rows}")

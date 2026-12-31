@@ -2570,7 +2570,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		fallback := make([]generator.Problem, 0, count)
 		seenMatched := make(map[string]bool)
 		batches := 6
-		if g4DecisionApplies(focus, conceptID, kpOrdinal) {
+		if g4DecisionApplies(focus, conceptID, kpOrdinal) || strings.HasPrefix(focus, "place_") {
 			// Some decisions (e.g. exact fits inside a two-step problem)
 			// occur about once in nine draws. Stop at the first fresh fit.
 			batches = 16
@@ -2645,7 +2645,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		var genErr error
 		poolCount := count + len(excluded) + len(recent) + 5
 		if s.grade4 && (conceptID == "arith.place.tens" || conceptID == "frac.basics.equivalent" || conceptID == "frac.add.same" ||
-			conceptID == "arith.div.interpret_remainder" || conceptID == "arith.word.comparison") && poolCount < 20 {
+			conceptID == "arith.div.concept" || conceptID == "arith.div.interpret_remainder" || conceptID == "arith.word.comparison") && poolCount < 20 {
 			poolCount = 20
 		}
 		problems, genErr = reg.BatchGenerateContext(conceptID, poolCount, generator.GeneratorContext{Difficulty: diff, Seed: seed, KPOrdinal: kpOrdinal})
@@ -3129,6 +3129,12 @@ func g4MatchesRetryFocus(focus string, p generator.Problem) bool {
 	switch focus {
 	case "turn_changed":
 		return p.Facts["change"] == "turn_wider" || p.Facts["change"] == "turn_closer"
+	case "place_hundreds_other":
+		return p.Facts["label"] != "" && p.Facts["label"] != "hundreds"
+	case "place_thousands_other":
+		return p.Facts["label"] != "" && p.Facts["label"] != "thousands"
+	case "place_millions_other":
+		return p.Facts["label"] != "" && p.Facts["label"] != "millions"
 	case "same_numerator":
 		return p.Facts["a_num"] != "" && p.Facts["a_num"] == p.Facts["b_num"] && p.Facts["a_den"] != p.Facts["b_den"]
 	case "midpoint_tie":
@@ -3319,6 +3325,17 @@ func g4PracticeCalcKey(conceptID, question string) string {
 	}
 	if conceptID == "geo.basic.angles" {
 		return g4TurnKey(question)
+	}
+	if conceptID == "arith.div.concept" {
+		stem := generator.QuestionStem(question)
+		if m := g4DivNumPairRe.FindStringSubmatch(stem); m != nil {
+			kind := "share"
+			if strings.Contains(stem, "We put ") {
+				kind = "group"
+			}
+			return fmt.Sprintf("div_%s:%s/%s", kind, m[1], m[2])
+		}
+		return ""
 	}
 	if conceptID == "arith.div.interpret_remainder" || conceptID == "arith.word.comparison" || conceptID == "arith.money.change" {
 		return g4StoryCalcKey(conceptID, question)

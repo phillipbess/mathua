@@ -262,9 +262,17 @@ type LocalFeedback = { kpIndex?: number; correct?: boolean; consecutiveMiss?: nu
 // identifies the decision after grading, including on an idempotent replay.
 const PRACTICE_ROLES: Record<string, readonly string[]> = {
   'arith.place.tens#0': ['place_tens_named', 'place_tens_other'],
-  'arith.place.hundreds#0': ['place_hundreds_named', 'place_hundreds_other'],
-  'arith.place.thousands#0': ['place_thousands_named', 'place_thousands_other'],
-  'arith.place.millions#0': ['place_millions_named', 'place_millions_other'],
+  'arith.place.hundreds#0': ['place_hundreds_named', 'place_hundreds_tens', 'place_hundreds_ones'],
+  'arith.place.thousands#0': ['place_thousands_named', 'place_thousands_hundreds', 'place_thousands_tens', 'place_thousands_ones'],
+  'arith.place.millions#0': [
+    'place_millions_named',
+    'place_millions_hundred_thousands',
+    'place_millions_ten_thousands',
+    'place_millions_thousands',
+    'place_millions_hundreds',
+    'place_millions_tens',
+    'place_millions_ones',
+  ],
   'arith.div.concept#0': ['div_sharing_unit', 'div_sharing_calc'],
   'arith.div.concept#1': ['div_grouping_unit', 'div_grouping_calc'],
   'frac.ops.compare#1': ['compare_reason', 'whole_size', 'whole_unknown'],

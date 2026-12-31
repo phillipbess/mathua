@@ -195,11 +195,19 @@ var arithmeticDecisions = []practiceDecisionCase{
 	{"arith.place.tens", 1, "place_tens_named", "what is the value of the digit"},
 	{"arith.place.tens", 1, "place_tens_other", "what is the value of the digit"},
 	{"arith.place.hundreds", 1, "place_hundreds_named", "what is the value of the digit"},
-	{"arith.place.hundreds", 1, "place_hundreds_other", "what is the value of the digit"},
+	{"arith.place.hundreds", 1, "place_hundreds_tens", "what is the value of the digit"},
+	{"arith.place.hundreds", 1, "place_hundreds_ones", "what is the value of the digit"},
 	{"arith.place.thousands", 1, "place_thousands_named", "what is the value of the digit"},
-	{"arith.place.thousands", 1, "place_thousands_other", "what is the value of the digit"},
+	{"arith.place.thousands", 1, "place_thousands_hundreds", "what is the value of the digit"},
+	{"arith.place.thousands", 1, "place_thousands_tens", "what is the value of the digit"},
+	{"arith.place.thousands", 1, "place_thousands_ones", "what is the value of the digit"},
 	{"arith.place.millions", 1, "place_millions_named", "value of the digit in the millions place"},
-	{"arith.place.millions", 1, "place_millions_other", "value of the digit in the (hundred-thousands|ten-thousands|thousands|hundreds|tens|ones) place"},
+	{"arith.place.millions", 1, "place_millions_hundred_thousands", "value of the digit in the hundred-thousands place"},
+	{"arith.place.millions", 1, "place_millions_ten_thousands", "value of the digit in the ten-thousands place"},
+	{"arith.place.millions", 1, "place_millions_thousands", "value of the digit in the thousands place"},
+	{"arith.place.millions", 1, "place_millions_hundreds", "value of the digit in the hundreds place"},
+	{"arith.place.millions", 1, "place_millions_tens", "value of the digit in the tens place"},
+	{"arith.place.millions", 1, "place_millions_ones", "value of the digit in the ones place"},
 	{"arith.div.concept", 1, "div_sharing_unit", "shared equally among [0-9]+ rows\\. What does"},
 	{"arith.div.concept", 1, "div_sharing_calc", "shared equally among [0-9]+ rows\\. How many lights"},
 	{"arith.div.concept", 2, "div_grouping_unit", "lights in each row\\. What does"},
@@ -657,6 +665,80 @@ func checkShortRoundCoverage(t *testing.T) {
 		})
 	}
 
+	// 1b. G22a: missing a specific non-named place (tens AND a distinct lower
+	// position so a hardcoded tens retry would fail) must retry that exact
+	// missed position with a fresh number, then contrast with the named place.
+	hPlaceMiss, rebootPlace := durableFixture(t, true)
+	for _, tc := range []struct {
+		topic     string
+		role      string
+		placeWord string
+		placeUnit int
+		namedWord string
+		namedUnit int
+	}{
+		{"arith.place.hundreds", "place_hundreds_tens", "tens", 10, "hundreds", 100},
+		{"arith.place.hundreds", "place_hundreds_ones", "ones", 1, "hundreds", 100},
+		{"arith.place.thousands", "place_thousands_tens", "tens", 10, "thousands", 1000},
+		{"arith.place.thousands", "place_thousands_hundreds", "hundreds", 100, "thousands", 1000},
+		{"arith.place.millions", "place_millions_tens", "tens", 10, "millions", 1000000},
+		{"arith.place.millions", "place_millions_ten_thousands", "ten-thousands", 10000, "millions", 1000000},
+	} {
+		t.Run("g22a_"+tc.role, func(t *testing.T) {
+			who := decisionLearner(t, hPlaceMiss, tc.topic)
+			first := decisionPractice(t, hPlaceMiss, who, fmt.Sprintf("/api/lessons/%s/practice?count=1&kp_ordinal=1&focus=%s&seed=741", tc.topic, tc.role))[0]
+			gotRole := decisionSubmission(t, hPlaceMiss, who, tc.topic, first)
+			if gotRole != tc.role {
+				t.Fatalf("expected exact place retry role %q for %q, got %q", tc.role, first, gotRole)
+			}
+			// Simulate reload before requesting the focused retry.
+			if tc.role == "place_hundreds_tens" {
+				hPlaceMiss = rebootPlace()
+			}
+			isPlace := func(q, exp string, word string, unit int) bool {
+				if tc.topic == "arith.place.millions" {
+					return strings.Contains(strings.ToLower(q), "in the "+word+" place")
+				}
+				v, err := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(exp), ",", ""))
+				if err != nil {
+					return false
+				}
+				if v == 0 {
+					// Zero-valued digit: verify its position inside the number string.
+					return strings.Contains(q, "digit 0")
+				}
+				return v >= unit && v < unit*10
+			}
+			var retryQ, retryExp string
+			for seed := 760; seed < 784; seed++ {
+				q := decisionPractice(t, hPlaceMiss, who, fmt.Sprintf("/api/lessons/%s/practice?count=1&kp_ordinal=1&focus=%s&seed=%d&exclude=%s", tc.topic, gotRole, seed, url.QueryEscape(first)))[0]
+				exp := anchorAnswerFor(t, hPlaceMiss, who.ID, tc.topic, q)
+				if generator.QuestionStem(q) == generator.QuestionStem(first) {
+					t.Fatalf("%s retry repeated exact missed prompt %q", tc.role, q)
+				}
+				if !isPlace(q, exp, tc.placeWord, tc.placeUnit) {
+					t.Fatalf("%s retry drifted off %s place: q=%q exp=%q", tc.role, tc.placeWord, q, exp)
+				}
+				if retryQ == "" {
+					retryQ, retryExp = q, exp
+				}
+			}
+			// Answer the exact-place retry correctly -> second success must contrast with named place.
+			ansBody, _ := json.Marshal(map[string]any{"concept_id": tc.topic, "question": retryQ, "answer": retryExp, "elapsed": 4, "submission_id": "g22a-fix-" + tc.role})
+			resRaw := familyRequest(t, hPlaceMiss, who, http.MethodPost, "/api/study/answer", string(ansBody), http.StatusOK)
+			if !strings.Contains(resRaw, `"correct":true`) {
+				t.Fatalf("retry submission did not pass: %s", resRaw)
+			}
+			for seed := 800; seed < 812; seed++ {
+				q := decisionPractice(t, hPlaceMiss, who, fmt.Sprintf("/api/lessons/%s/practice?count=1&kp_ordinal=1&focus=place_contrast&seed=%d", tc.topic, seed))[0]
+				exp := anchorAnswerFor(t, hPlaceMiss, who.ID, tc.topic, q)
+				if !isPlace(q, exp, tc.namedWord, tc.namedUnit) {
+					t.Fatalf("%s after exact retry must contrast with %s place, got q=%q exp=%q", tc.role, tc.namedWord, q, exp)
+				}
+			}
+		})
+	}
+
 	// 2. Division concept KP 1 (sharing) and KP 2 (grouping): pair unit and
 	// calculation in both orders, vary quotient after miss or hit, keep choice
 	// letters varied.
@@ -754,6 +836,80 @@ func checkShortRoundCoverage(t *testing.T) {
 		})
 	}
 
+	// 2b. G23a: an earlier printed unit equation (e.g. 6 ÷ 2 = 3 in sharing or
+	// 48 ÷ 6 = 8 in grouping) must never return as the numeric calculation after
+	// an intervening unit correction, both with client exclusions and after reload
+	// without client exclusions, while allowing a different pair with the same quotient.
+	hDivG23, rebootDiv := durableFixture(t, true)
+	for _, tc := range []struct {
+		name      string
+		kp        int
+		missedQ   string
+		retryQ    string
+		forbidKey string
+		sameQ     string
+	}{
+		{
+			"sharing", 1,
+			"We have 6 lights shared equally among 2 rows. What does 6 ÷ 2 = 3 count?",
+			"We have 16 lights shared equally among 8 rows. What does 16 ÷ 8 = 2 count?",
+			"div_share:6/2", "3",
+		},
+		{
+			"grouping", 2,
+			"We have 48 lights. We put 6 lights in each row. What does 48 ÷ 6 = 8 count?",
+			"We have 12 lights. We put 3 lights in each row. What does 12 ÷ 3 = 4 count?",
+			"div_group:48/6", "8",
+		},
+	} {
+		t.Run("g23a_"+tc.name, func(t *testing.T) {
+			who := decisionLearner(t, hDivG23, "arith.div.concept")
+			sess, err := hDivG23.db.CreateSession(who.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now()
+			if _, err := hDivG23.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sess.ID, StudentID: who.ID, ConceptID: "arith.div.concept", Source: "practice",
+				Question: tc.missedQ, Answer: "B", Expected: "A", Correct: false, Timestamp: now.Add(-2 * time.Second),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := hDivG23.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sess.ID, StudentID: who.ID, ConceptID: "arith.div.concept", Source: "practice",
+				Question: tc.retryQ, Answer: "A", Expected: "A", Correct: true, Timestamp: now.Add(-time.Second),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "grouping" {
+				hDivG23 = rebootDiv()
+			}
+			sawDifferentPairSameQuotient := false
+			for _, withExclude := range []bool{true, false} {
+				for seed := 900; seed < 960; seed++ {
+					path := fmt.Sprintf("/api/lessons/arith.div.concept/practice?count=1&kp_ordinal=%d&focus=div_contrast&seed=%d", tc.kp, seed)
+					if withExclude {
+						path += "&exclude=" + url.QueryEscape(tc.missedQ) + "&exclude=" + url.QueryEscape(tc.retryQ)
+					}
+					q := decisionPractice(t, hDivG23, who, path)[0]
+					if strings.Contains(q, "What does ") {
+						t.Fatalf("g23a %s expected numeric calculation after unit retry, got %q", tc.name, q)
+					}
+					ck := g4PracticeCalcKey("arith.div.concept", q)
+					if ck == tc.forbidKey {
+						t.Fatalf("g23a %s repeated earlier printed unit fact %s (withExclude=%v): %q", tc.name, tc.forbidKey, withExclude, q)
+					}
+					if g4DivConceptQuotient(q) == tc.sameQ && ck != tc.forbidKey {
+						sawDifferentPairSameQuotient = true
+					}
+				}
+			}
+			if !sawDifferentPairSameQuotient {
+				t.Fatalf("g23a %s over-blocked distinct pairs that share quotient %s", tc.name, tc.sameQ)
+			}
+		})
+	}
+
 	// 3. Regrouping KP 1 (carry, triple, borrow): require regrouping after a
 	// no-trade success, keep ordinary mix after a trade success and prefer a
 	// single-trade opening carry at low difficulty while retaining two-trade sums.
@@ -843,7 +999,7 @@ func TestGrade4PracticeDecisionRecoverySentinel(t *testing.T) {
 	t.Run("trade-count", checkTradeContrast)
 	t.Run("short-round-coverage", checkShortRoundCoverage)
 	cases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
-	if len(cases) != 65 || len(g4Decisions) != len(cases) {
+	if len(cases) != 73 || len(g4Decisions) != len(cases) {
 		t.Fatalf("decision coverage: %d cases for %d active roles", len(cases), len(g4Decisions))
 	}
 	seen := make(map[string]bool)

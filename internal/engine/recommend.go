@@ -184,9 +184,11 @@ func (e *Engine) conceptSnapshotsFrom(studentID string, progress map[string]*sto
 			encompassed = true
 		}
 		// Unprobed ancestors are seeded for reachability. A probed prerequisite
-		// still marked unseen is a gap, so it cannot open its dependent yet.
+		// still marked unseen or unresolved in learning is a gap, so it cannot
+		// open its dependent yet.
 		placed := p.PlacementSeeded
-		if e.grade4 && p.LastAttempted != nil && p.Status == string(mastery.StatusUnseen) {
+		if e.grade4 && p.LastAttempted != nil &&
+			(p.Status == string(mastery.StatusUnseen) || p.Status == string(mastery.StatusLearning)) {
 			placed = false
 		}
 		snapshots[cid] = &scheduler.ConceptSnapshot{

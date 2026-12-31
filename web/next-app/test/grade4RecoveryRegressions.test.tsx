@@ -2309,14 +2309,14 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
       cooldown_active: false,
     }))
 
-    // 1. Place value to hundreds: ones-digit success requests place_contrast; reload preserves saved prompt; finishes in 2 successes.
+    // 1. Place value to hundreds (G22a): missing tens saves exact place_hundreds_tens across reload, then requests place_contrast for hundreds and finishes.
     let placeBookmark: api.Grade4LessonState | null = {
       concept_id: 'arith.place.hundreds',
       kp_index: 0,
       consecutive: 0,
       answered: 0,
       correct: 0,
-      pending_question: { question: 'In the number 635, what is the value of the digit 5?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' },
+      pending_question: { question: 'In the number 832, what is the value of the digit 3?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' },
       client_seq: 1,
     }
     vi.mocked(api.getLessonKPs).mockResolvedValue({
@@ -2332,22 +2332,39 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
       placeBookmark = st
       return true
     })
-    vi.mocked(api.getLessonPractice)
-      .mockResolvedValueOnce({
-        questions: [{ question: 'In the number 953, what is the value of the digit 3?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }],
-      } as never)
-      .mockResolvedValueOnce({
-        questions: [{ question: 'In the number 842, what is the value of the digit 8?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }],
-      } as never)
-      .mockResolvedValue({
-        questions: [{ question: 'In the number 419, what is the value of the digit 9?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }],
-      } as never)
+    vi.mocked(api.getLessonPractice).mockImplementation(async (_cid, _count, opts) => {
+      if (opts?.focus === 'place_hundreds_tens') {
+        return { questions: [{ question: 'In the number 471, what is the value of the digit 7?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never
+      }
+      if (opts?.focus === 'place_contrast') {
+        return { questions: [{ question: 'In the number 842, what is the value of the digit 8?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never
+      }
+      return { questions: [{ question: 'In the number 953, what is the value of the digit 3?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never
+    })
     vi.mocked(api.submitStudyAnswer)
-      .mockResolvedValueOnce({ correct: true, explanation: '5 is in the ones place.', expected_answer: '5', xp: 1, streak: 1 } as never)
-      .mockResolvedValueOnce({ correct: true, explanation: '8 is in the hundreds place.', expected_answer: '800', xp: 1, streak: 2 } as never)
+      .mockResolvedValueOnce({ correct: false, practice_focus: 'place_hundreds_tens', explanation: '3 is in the tens place (30).', expected_answer: '30', diagnosis: 'Check the tens place.', xp: 0, streak: 0 } as never)
+      .mockResolvedValueOnce({ correct: true, practice_focus: 'place_hundreds_tens', explanation: '7 is in the tens place (70).', expected_answer: '70', xp: 1, streak: 1 } as never)
+      .mockResolvedValueOnce({ correct: true, practice_focus: 'place_hundreds_named', explanation: '8 is in the hundreds place (800).', expected_answer: '800', xp: 1, streak: 2 } as never)
 
     const p1 = render(<LearnStepper conceptId="arith.place.hundreds" />)
-    typeAnswer(await findAnswerField(), '5')
+    typeAnswer(await findAnswerField(), '3')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.place.hundreds',
+        1,
+        expect.objectContaining({ kp_ordinal: 1, focus: 'place_hundreds_tens' }),
+      )
+      expect(placeBookmark?.retry_focus).toBe('place_hundreds_tens')
+      expect(placeBookmark?.pending_question?.question).toBe('In the number 471, what is the value of the digit 7?')
+    })
+    p1.unmount()
+
+    // Reload keeps the saved tens retry and place_hundreds_tens focus, then answers tens right -> requests place_contrast (hundreds).
+    localStorage.clear()
+    const p2 = render(<LearnStepper conceptId="arith.place.hundreds" />)
+    expect(await screen.findByText(/In the number 471, what is the value of the digit 7\?/)).toBeVisible()
+    typeAnswer(await findAnswerField(), '70')
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     await waitFor(() => {
       expect(api.getLessonPractice).toHaveBeenCalledWith(
@@ -2355,14 +2372,9 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
         1,
         expect.objectContaining({ kp_ordinal: 1, focus: 'place_contrast' }),
       )
+      expect(placeBookmark?.retry_focus).toBeUndefined()
       expect(placeBookmark?.pending_question?.question).toBe('In the number 842, what is the value of the digit 8?')
     })
-    p1.unmount()
-
-    // Reload keeps the saved hundreds-place prompt instead of overwriting it from the new prefetch.
-    localStorage.clear()
-    const p2 = render(<LearnStepper conceptId="arith.place.hundreds" />)
-    expect(await screen.findByText(/In the number 842, what is the value of the digit 8\?/)).toBeVisible()
     typeAnswer(await findAnswerField(), '800')
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     await waitFor(() => {

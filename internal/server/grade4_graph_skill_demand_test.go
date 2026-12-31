@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -1637,129 +1638,408 @@ func TestGrade4GraphSkillDemandAndRecoverySentinel(t *testing.T) {
 	})
 
 	t.Run("G26_compact_placement_finishes_goal_prereq_second_probe", func(t *testing.T) {
-		h, reopen := durableFixture(t, true)
-		dag := h.app.eng.GetDAG()
-		reg := generator.NewRegistry()
-		genall.Register(reg)
-		diagEng := diagnostic.NewEngine(dag, reg)
-
-		// Reproduce M25 Learner 3: in compact placement (maxQuestions=20),
-		// arith.mult.double fails 0/2 and its direct prerequisite
-		// arith.mult.tables passes probe 1 at low difficulty (3..6 x 3..6).
-		// NextQuestion must immediately ask probe 2 of arith.mult.tables
-		// (upper difficulty) before switching strands so the harder-table gap
-		// is caught rather than provisionally skipped.
-		goals := []string{"arith.mult.double", "arith.sub.zeros", "arith.round.thousands", "frac.ops.compare"}
-		sessCompact := diagEng.StartWithPathFocus(dag.Order(), goals)
-		sessCompact.SetMaxQuestions(20)
-		diagEng.RecordAnswerTimed(sessCompact, "arith.mult.double", false, 6, 8)
-		diagEng.RecordAnswerTimed(sessCompact, "arith.mult.double", false, 6, 8)
-		diagEng.RecordAnswerTimed(sessCompact, "arith.mult.tables", true, 4, 8)
-		prob2, nextCID, err := diagEng.NextQuestion(sessCompact)
-		if err != nil {
-			t.Fatalf("compact NextQuestion after single arith.mult.tables pass: %v", err)
-		}
-		if nextCID != "arith.mult.tables" || prob2 == nil {
-			t.Fatalf("expected immediate second probe on arith.mult.tables beneath failed goal arith.mult.double, got %q", nextCID)
-		}
-
-		// Record the harder-table miss on probe 2, apply placement results and
-		// restart so persisted SQLite state alone governs eligibility and /api/next.
-		diagEng.RecordAnswerTimed(sessCompact, "arith.mult.tables", false, 8, 8)
-		for _, id := range []string{"frac.basics.equivalent", "frac.ops.compare"} {
-			diagEng.RecordAnswerTimed(sessCompact, id, true, 5, 8)
-			diagEng.RecordAnswerTimed(sessCompact, id, true, 5, 8)
-		}
-		tokWeak, idWeak := quizGuest(t, h.mux)
-		whoWeak := restartIdentity{ID: idWeak, Token: tokWeak}
-		if err := h.app.eng.ApplyGoalResults(whoWeak.ID, sessCompact); err != nil {
-			t.Fatalf("ApplyGoalResults weak: %v", err)
-		}
-		if err := h.db.SetDiagnosticCompleted(whoWeak.ID); err != nil {
-			t.Fatal(err)
-		}
-		h = reopen()
-		dag = h.app.eng.GetDAG()
-		pt, err := h.db.GetProgress(whoWeak.ID, "arith.mult.tables")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if pt == nil || pt.Status != "LEARNING" || pt.WeaknessScore < 0.3 {
-			t.Fatalf("conflicting arith.mult.tables placement must stay in LEARNING (not cleared PRACTICING/MASTERED): got %+v", pt)
-		}
-		now := time.Now().UTC()
-		future := now.Add(30 * 24 * time.Hour)
-		for _, c := range dag.Order() {
-			if c.ID == "arith.mult.tables" || c.ID == "arith.mult.double" {
-				continue
+		// Drive the real HTTP starting-check serving, grading, planning, readiness,
+		// /api/next and server-restart path on untouched fresh guests (zero manual
+		// progress seeding or unrelated overrides).
+		const goalsBody = `{"concept_ids":["arith.mult.double","arith.sub.zeros","arith.round.thousands","frac.ops.compare"]}`
+		mulFactorsRe := regexp.MustCompile(`(\d+)\s*(?:\\times|[×x*])\s*(\d+)`)
+		parseMulFactors := func(q string) (int, int, bool) {
+			m := mulFactorsRe.FindStringSubmatch(q)
+			if m == nil {
+				return 0, 0, false
 			}
-			if err := h.db.UpsertProgress(&storage.ConceptProgress{
-				StudentID: whoWeak.ID, ConceptID: c.ID, Status: "MASTERED",
-				Attempts: 6, Streak: 6, WeaknessScore: 0.05,
-				LastAttempted: &now, LastReviewed: &now, MasteredAt: &now,
-				NextReviewDue: &future, SM2Interval: 30, SM2Repetitions: 3, SM2EFactor: 2.5,
-			}); err != nil {
+			a, e1 := strconv.Atoi(m[1])
+			b, e2 := strconv.Atoi(m[2])
+			if e1 != nil || e2 != nil {
+				return 0, 0, false
+			}
+			return a, b, true
+		}
+
+		runRealPlacement := func(t *testing.T, h *restartHost, who restartIdentity, policy func(cid, q string, tableProbe int) bool) (probes int, tableQuestions []string, probeOrder []string) {
+			t.Helper()
+			raw := familyRequest(t, h, who, http.MethodPost, "/api/goal/diagnostic", goalsBody, http.StatusOK)
+			var start struct {
+				SessionID string `json:"session_id"`
+				ConceptID string `json:"concept_id"`
+				Question  string `json:"question"`
+				WorkID    string `json:"work_id"`
+				Done      bool   `json:"done"`
+			}
+			if err := json.Unmarshal([]byte(raw), &start); err != nil {
+				t.Fatalf("decode start: %v (%s)", err, raw)
+			}
+			sid, cid, q, workID, done := start.SessionID, start.ConceptID, start.Question, start.WorkID, start.Done
+			tableSeen := 0
+			for !done && cid != "" && probes < 25 {
+				probes++
+				probeOrder = append(probeOrder, cid)
+				if cid == "arith.mult.tables" {
+					tableSeen++
+					tableQuestions = append(tableQuestions, q)
+				}
+				wantRight := policy(cid, q, tableSeen)
+				ans := "999999"
+				if wantRight {
+					if solved, ok := vc2x2PureSolve(cid, q); ok {
+						ans = solved
+					} else {
+						t.Fatalf("solver could not solve %s: %q", cid, q)
+					}
+				}
+				payload, _ := json.Marshal(map[string]any{
+					"session_id": sid, "concept_id": cid, "answer": ans,
+					"elapsed": 4, "work_id": workID,
+				})
+				ansRaw := familyRequest(t, h, who, http.MethodPost, "/api/goal/diagnostic/answer", string(payload), http.StatusOK)
+				var resp struct {
+					Done      bool   `json:"done"`
+					NextID    string `json:"next_concept_id"`
+					NextQ     string `json:"next_question"`
+					NextWork  string `json:"next_work_id"`
+					ConceptID string `json:"concept_id"`
+					Question  string `json:"question"`
+					WorkID    string `json:"work_id"`
+				}
+				if err := json.Unmarshal([]byte(ansRaw), &resp); err != nil {
+					t.Fatalf("decode answer: %v (%s)", err, ansRaw)
+				}
+				done = resp.Done
+				cid = resp.NextID
+				if cid == "" {
+					cid = resp.ConceptID
+				}
+				q = resp.NextQ
+				if q == "" {
+					q = resp.Question
+				}
+				workID = resp.NextWork
+				if workID == "" {
+					workID = resp.WorkID
+				}
+			}
+			planBody, _ := json.Marshal(map[string]any{"session_id": sid})
+			familyRequest(t, h, who, http.MethodPost, "/api/goal/plan", string(planBody), http.StatusOK)
+			return probes, tableQuestions, probeOrder
+		}
+
+		readinessOf := func(t *testing.T, h *restartHost, who restartIdentity, cid string) (bool, []string, []string) {
+			t.Helper()
+			raw := familyRequest(t, h, who, http.MethodGet, "/api/lessons/"+cid+"/readiness", "", http.StatusOK)
+			var resp struct {
+				Ready    bool `json:"ready"`
+				Eligible bool `json:"eligible"`
+				Weak     []struct {
+					ID string `json:"id"`
+				} `json:"weak"`
+				Missing []struct {
+					ID string `json:"id"`
+				} `json:"missing"`
+				Prerequisites []struct {
+					ConceptID string `json:"conceptId"`
+					Met       bool   `json:"met"`
+					State     string `json:"state"`
+				} `json:"prerequisites"`
+			}
+			if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+				t.Fatalf("decode readiness: %v (%s)", err, raw)
+			}
+			unmet := make([]string, 0, len(resp.Prerequisites))
+			for _, p := range resp.Prerequisites {
+				if !p.Met {
+					unmet = append(unmet, p.ConceptID)
+				}
+			}
+			banner := make([]string, 0, len(resp.Weak)+len(resp.Missing))
+			for _, w := range resp.Weak {
+				banner = append(banner, w.ID)
+			}
+			for _, m := range resp.Missing {
+				banner = append(banner, m.ID)
+			}
+			return resp.Eligible, unmet, banner
+		}
+
+		primaryNext := func(t *testing.T, h *restartHost, who restartIdentity) (string, string) {
+			t.Helper()
+			raw := familyRequest(t, h, who, http.MethodGet, "/api/next", "", http.StatusOK)
+			var resp struct {
+				Primary struct {
+					ConceptID string `json:"conceptId"`
+				} `json:"primary"`
+				Family struct {
+					Href string `json:"href"`
+				} `json:"family"`
+			}
+			if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+				t.Fatalf("decode /api/next: %v (%s)", err, raw)
+			}
+			return resp.Primary.ConceptID, resp.Family.Href
+		}
+
+		// 1. G26a exact split-result profile (untouched guest, real served probes):
+		// miss both arith.mult.double probes, pass lower arith.mult.tables probe 1,
+		// verify upper arith.mult.tables probe 2 immediately follows and miss it,
+		// answer all other served prompts right. Before AND after server restart,
+		// arith.mult.double must stay locked behind arith.mult.tables and /api/next
+		// must surface arith.mult.tables first (never Lantern).
+		unthrottledFixture := func(t *testing.T) (*restartHost, func() *restartHost) {
+			t.Helper()
+			dbPath := filepath.Join(t.TempDir(), "g26a.db")
+			h := openUnthrottledRestartHost(t, dbPath)
+			reopen := func() *restartHost {
+				if h != nil && h.db != nil {
+					_ = h.db.Close()
+				}
+				h = openUnthrottledRestartHost(t, dbPath)
+				return h
+			}
+			t.Cleanup(func() {
+				if h != nil && h.db != nil {
+					_ = h.db.Close()
+				}
+			})
+			return h, reopen
+		}
+
+		t.Run("split_tables_blocks_lantern_before_and_after_restart", func(t *testing.T) {
+			h, reopen := unthrottledFixture(t)
+			tok, id := quizGuest(t, h.mux)
+			who := restartIdentity{ID: id, Token: tok}
+			probes, tableQs, order := runRealPlacement(t, h, who, func(cid, _ string, tableProbe int) bool {
+				if cid == "arith.mult.double" {
+					return false
+				}
+				if cid == "arith.mult.tables" {
+					return tableProbe == 1
+				}
+				return true
+			})
+			if probes > 20 {
+				t.Fatalf("split profile exceeded compact 20-probe budget: %d", probes)
+			}
+			if len(tableQs) != 2 {
+				t.Fatalf("expected 2 real arith.mult.tables probes (lower then upper), got %d: %v", len(tableQs), tableQs)
+			}
+			var tableIdx []int
+			for i, c := range order {
+				if c == "arith.mult.tables" {
+					tableIdx = append(tableIdx, i)
+				}
+			}
+			if len(tableIdx) != 2 || tableIdx[1] != tableIdx[0]+1 {
+				t.Fatalf("expected upper arith.mult.tables probe immediately after lower probe, got indices %v in %v", tableIdx, order)
+			}
+			a1, b1, ok1 := parseMulFactors(tableQs[0])
+			a2, b2, ok2 := parseMulFactors(tableQs[1])
+			if !ok1 || !ok2 || a1 > 6 || b1 > 6 || max(a2, b2) < 6 {
+				t.Fatalf("expected lower-tier probe 1 (<=6x6) then upper-tier probe 2 (>=6), got %q then %q", tableQs[0], tableQs[1])
+			}
+			checkSplit := func(phase string) {
+				pt, err := h.db.GetProgress(who.ID, "arith.mult.tables")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if pt == nil || pt.Status != "LEARNING" || pt.WeaknessScore < 0.3 {
+					t.Fatalf("%s: expected arith.mult.tables LEARNING >=0.3, got %+v", phase, pt)
+				}
+				elig, unmet, banner := readinessOf(t, h, who, "arith.mult.double")
+				if elig {
+					t.Fatalf("%s: arith.mult.double opened despite unresolved split arith.mult.tables (unmet=%v banner=%v)", phase, unmet, banner)
+				}
+				hasTables := func(list []string) bool {
+					for _, m := range list {
+						if m == "arith.mult.tables" {
+							return true
+						}
+					}
+					return false
+				}
+				if !hasTables(unmet) || !hasTables(banner) {
+					t.Fatalf("%s: arith.mult.double readiness unmet=%v banner=%v did not cite arith.mult.tables", phase, unmet, banner)
+				}
+				gotCID, gotHref := primaryNext(t, h, who)
+				if gotCID != "arith.mult.tables" || strings.Contains(gotHref, "lantern") || strings.Contains(gotHref, "arith.mult.double") {
+					t.Fatalf("%s: expected /api/next = arith.mult.tables (not Lantern), got primary=%s href=%q", phase, gotCID, gotHref)
+				}
+			}
+			checkSplit("before-restart")
+			h = reopen()
+			checkSplit("after-restart")
+		})
+
+		// 2. Both-wrong control: missing both arith.mult.tables probes locks Lantern and surfaces tables.
+		t.Run("both_wrong_tables_locks_lantern", func(t *testing.T) {
+			h, reopen := unthrottledFixture(t)
+			tok, id := quizGuest(t, h.mux)
+			who := restartIdentity{ID: id, Token: tok}
+			_, tableQs, _ := runRealPlacement(t, h, who, func(cid, _ string, _ int) bool {
+				return cid != "arith.mult.double" && cid != "arith.mult.tables"
+			})
+			if len(tableQs) == 0 {
+				t.Fatal("both-wrong control never probed arith.mult.tables")
+			}
+			h = reopen()
+			if elig, _, _ := readinessOf(t, h, who, "arith.mult.double"); elig {
+				t.Fatal("arith.mult.double opened despite 0/2 arith.mult.tables")
+			}
+			if got, href := primaryNext(t, h, who); got != "arith.mult.tables" || strings.Contains(href, "lantern") {
+				t.Fatalf("both-wrong control expected /api/next = arith.mult.tables, got %s (%q)", got, href)
+			}
+		})
+
+		// 3. Both-right control: passing both arith.mult.tables probes beneath 0/2 arith.mult.double unlocks Lantern.
+		t.Run("both_right_tables_unlocks_lantern", func(t *testing.T) {
+			h, reopen := unthrottledFixture(t)
+			tok, id := quizGuest(t, h.mux)
+			who := restartIdentity{ID: id, Token: tok}
+			_, tableQs, _ := runRealPlacement(t, h, who, func(cid, _ string, _ int) bool {
+				return cid != "arith.mult.double"
+			})
+			if len(tableQs) != 2 {
+				t.Fatalf("both-right control expected 2 arith.mult.tables probes, got %d", len(tableQs))
+			}
+			h = reopen()
+			if elig, unmet, _ := readinessOf(t, h, who, "arith.mult.double"); !elig {
+				t.Fatalf("both-right control wrongly blocked arith.mult.double: unmet=%v", unmet)
+			}
+		})
+
+		// 4. Fluent control: all-right guest finishes compact placement without probing
+		// tables, accelerates unprobed tables to provisional PRACTICING and keeps Lantern open.
+		t.Run("fluent_compact_control", func(t *testing.T) {
+			h, _ := unthrottledFixture(t)
+			tok, id := quizGuest(t, h.mux)
+			who := restartIdentity{ID: id, Token: tok}
+			probes, tableQs, _ := runRealPlacement(t, h, who, func(_, _ string, _ int) bool { return true })
+			if probes > 12 {
+				t.Fatalf("fluent learner spent too many probes: %d", probes)
+			}
+			if len(tableQs) != 0 {
+				t.Fatalf("fluent learner unexpectedly probed arith.mult.tables: %v", tableQs)
+			}
+			pf, err := h.db.GetProgress(who.ID, "arith.mult.tables")
+			if err != nil {
 				t.Fatal(err)
 			}
-		}
-		eligDouble, err := h.app.eng.EligibilityFor(whoWeak.ID, "arith.mult.double")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if eligDouble.Eligible {
-			t.Fatalf("arith.mult.double unlocked while arith.mult.tables gap was never cleared: %+v", eligDouble)
-		}
-		rawNext := familyRequest(t, h, whoWeak, http.MethodGet, "/api/next", "", http.StatusOK)
-		var nextResp struct {
-			Primary struct {
-				ConceptID string `json:"conceptId"`
-			} `json:"primary"`
-		}
-		if err := json.Unmarshal([]byte(rawNext), &nextResp); err != nil {
-			t.Fatalf("decode /api/next: %v (%s)", err, rawNext)
-		}
-		if nextResp.Primary.ConceptID != "arith.mult.tables" {
-			t.Fatalf("expected /api/next to schedule arith.mult.tables once prereqs cleared, got %s (%s)", nextResp.Primary.ConceptID, rawNext)
-		}
+			if pf == nil || pf.Status != "PRACTICING" || !pf.IsProvisional {
+				t.Fatalf("fluent learner expected provisional PRACTICING on unprobed arith.mult.tables, got %+v", pf)
+			}
+			if elig, unmet, _ := readinessOf(t, h, who, "arith.mult.double"); !elig {
+				t.Fatalf("fluent learner had arith.mult.double blocked: %v", unmet)
+			}
+		})
 
-		// Budget-preservation control: a deeper already-known foundation beneath a
+		// 5. All-weak control: missing everything stays within the 20-probe budget and locks Lantern.
+		t.Run("all_weak_within_budget_locks_lantern", func(t *testing.T) {
+			h, reopen := unthrottledFixture(t)
+			tok, id := quizGuest(t, h.mux)
+			who := restartIdentity{ID: id, Token: tok}
+			probes, tableQs, _ := runRealPlacement(t, h, who, func(_, _ string, _ int) bool { return false })
+			if probes > 20 {
+				t.Fatalf("all-weak control exceeded 20 probes: %d", probes)
+			}
+			if len(tableQs) == 0 {
+				t.Fatal("all-weak control never reached arith.mult.tables")
+			}
+			h = reopen()
+			if elig, _, _ := readinessOf(t, h, who, "arith.mult.double"); elig {
+				t.Fatal("all-weak control unlocked arith.mult.double")
+			}
+		})
+
+		// 6. Budget-preservation control: a deeper already-known foundation beneath a
 		// non-goal failure (arith.mult.2_5_10 beneath arith.mult.tables) passing
 		// probe 1 must not force a redundant second probe at the expense of other strands.
-		sessBudget := diagEng.StartWithPathFocus(dag.Order(), goals)
-		sessBudget.SetMaxQuestions(20)
-		diagEng.RecordAnswerTimed(sessBudget, "arith.mult.tables", false, 6, 8)
-		diagEng.RecordAnswerTimed(sessBudget, "arith.mult.tables", false, 6, 8)
-		diagEng.RecordAnswerTimed(sessBudget, "arith.mult.2_5_10", true, 4, 8)
-		_, nextBudgetCID, err := diagEng.NextQuestion(sessBudget)
-		if err != nil {
-			t.Fatalf("compact NextQuestion after deeper foundation pass: %v", err)
-		}
-		if nextBudgetCID == "arith.mult.2_5_10" {
-			t.Fatalf("deeper non-goal prerequisite arith.mult.2_5_10 burned an extra probe instead of switching strands")
-		}
+		t.Run("non_goal_foundation_preserves_budget", func(t *testing.T) {
+			h, _ := durableFixture(t, true)
+			dag := h.app.eng.GetDAG()
+			reg := generator.NewRegistry()
+			genall.Register(reg)
+			diagEng := diagnostic.NewEngine(dag, reg)
+			goals := []string{"arith.mult.double", "arith.sub.zeros", "arith.round.thousands", "frac.ops.compare"}
+			sessBudget := diagEng.StartWithPathFocus(dag.Order(), goals)
+			sessBudget.SetMaxQuestions(20)
+			diagEng.RecordAnswerTimed(sessBudget, "arith.mult.tables", false, 6, 8)
+			diagEng.RecordAnswerTimed(sessBudget, "arith.mult.tables", false, 6, 8)
+			diagEng.RecordAnswerTimed(sessBudget, "arith.mult.2_5_10", true, 4, 8)
+			_, nextBudgetCID, err := diagEng.NextQuestion(sessBudget)
+			if err != nil {
+				t.Fatalf("compact NextQuestion after deeper foundation pass: %v", err)
+			}
+			if nextBudgetCID == "arith.mult.2_5_10" {
+				t.Fatalf("deeper non-goal prerequisite arith.mult.2_5_10 burned an extra probe instead of switching strands")
+			}
+		})
 
-		// Positive fluent control: when arith.mult.concept and its ancestors are
-		// cleared and unprobed arith.mult.tables has Belief >= 0.6, provisional
-		// PRACTICING is still inferred so fluent acceleration stays intact.
-		tokFluent, idFluent := quizGuest(t, h.mux)
-		whoFluent := restartIdentity{ID: idFluent, Token: tokFluent}
-		sessFluent := diagEng.Start()
-		for _, id := range []string{"arith.add.single", "arith.add.double", "arith.mult.concept", "frac.basics.equivalent", "frac.ops.compare"} {
-			diagEng.RecordAnswerTimed(sessFluent, id, true, 5, 8)
-			diagEng.RecordAnswerTimed(sessFluent, id, true, 5, 8)
-		}
-		if b := sessFluent.Belief("arith.mult.tables"); b < 0.6 {
-			t.Fatalf("fluent setup belief < 0.6: %.3f", b)
-		}
-		if err := h.app.eng.ApplyGoalResults(whoFluent.ID, sessFluent); err != nil {
-			t.Fatalf("ApplyGoalResults fluent: %v", err)
-		}
-		pf, err := h.db.GetProgress(whoFluent.ID, "arith.mult.tables")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if pf == nil || pf.Status != "PRACTICING" || !pf.IsProvisional {
-			t.Fatalf("fluent control lost provisional acceleration on arith.mult.tables: got %+v", pf)
-		}
+		// 7. Flag-off parity and non-stranding negative control:
+		// - Directly probed LEARNING placement rows keep pre-existing reachability when
+		//   MATHUA_GRADE4=0 and block their dependent only when MATHUA_GRADE4=1.
+		// - Under MATHUA_GRADE4=1, an already-started LEARNING row never strands the
+		//   learner from continuing that skill itself or opening unrelated topics, and
+		//   an unprobed PlacementSeeded ancestor still opens its dependent.
+		t.Run("flag_off_and_started_learning_non_stranding_controls", func(t *testing.T) {
+			checkMode := func(flag string, wantGoalEligible bool) {
+				t.Helper()
+				t.Setenv("MATHUA_GRADE4", flag)
+				dag, err := concepts.Build([]concepts.Concept{
+					{ID: "pre", Label: "Pre", Domain: "arith", GradingType: "numeric", MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+					{ID: "goal", Label: "Goal", Domain: "arith", GradingType: "numeric", Prerequisites: []string{"pre"}, MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+					{ID: "unprobed_pre", Label: "Unprobed Pre", Domain: "arith", GradingType: "numeric", MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+					{ID: "unrelated_goal", Label: "Unrelated Goal", Domain: "arith", GradingType: "numeric", Prerequisites: []string{"unprobed_pre"}, MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				db, err := storage.NewSQLiteStore(":memory:")
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = db.Close() })
+				st, err := db.CreateStudent("Parity-" + flag)
+				if err != nil {
+					t.Fatal(err)
+				}
+				sid := st.ID
+				now := time.Now().UTC()
+				if err := db.UpsertProgress(&storage.ConceptProgress{
+					StudentID: sid, ConceptID: "pre", Status: "LEARNING",
+					Attempts: 2, WeaknessScore: 0.35, PlacementSeeded: true,
+					LastAttempted: &now,
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if err := db.UpsertProgress(&storage.ConceptProgress{
+					StudentID: sid, ConceptID: "unprobed_pre", Status: "UNSEEN",
+					PlacementSeeded: true,
+				}); err != nil {
+					t.Fatal(err)
+				}
+				eng := engine.New(db, dag, generator.NewRegistry(), nil, nil)
+				elGoal, err := eng.EligibilityFor(sid, "goal")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if elGoal.Eligible != wantGoalEligible {
+					t.Fatalf("MATHUA_GRADE4=%s: EligibilityFor(goal) = %v, want %v", flag, elGoal.Eligible, wantGoalEligible)
+				}
+				elPre, err := eng.EligibilityFor(sid, "pre")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !elPre.Eligible {
+					t.Fatalf("MATHUA_GRADE4=%s: started LEARNING row stranded its own topic pre", flag)
+				}
+				elUnrel, err := eng.EligibilityFor(sid, "unrelated_goal")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !elUnrel.Eligible {
+					t.Fatalf("MATHUA_GRADE4=%s: started LEARNING row on pre wrongly blocked unrelated_goal (unprobed_pre)", flag)
+				}
+			}
+			checkMode("0", true)
+			checkMode("1", false)
+		})
 	})
 }
