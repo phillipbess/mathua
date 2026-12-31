@@ -23,6 +23,7 @@ import DivisionMixedPracticeVisual, { MixedNumberPrediction, parseDivLongPrompt,
 import OAPracticeVisual from './grade4/OAPracticeVisual'
 import { LessonBoxes, sameScratchBoxes, scratchBoxDraft, type BoxUpdate } from './grade4/lessonBoxes'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission, questionExceedsTwoWholes, sanitizeHundredGridDraft, sanitizeMeasureDraft } from './grade4/Slice2PracticeVisual'
+import AdaptiveReteachPanel from './grade4/AdaptiveReteachPanel'
 import { parseChoices, problemStem, repeatsVerdict, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
@@ -1961,9 +1962,26 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       // The first correct retry may have repeated the same answer. Ask for
       // a contrast only during recovery, never a fixed pattern in ordinary play.
       const parityRecovery = conceptId === 'arith.factor.even_odd' && sectionMissesRef.current > 0 && consecutive === 0
+      // After 2+ consecutive misses in a section on a tracked facet, require a
+      // confirming second unassisted success on that same missed facet instead
+      // of letting a simpler unrelated question advance the section.
+      const confirmedFacetRecovery =
+        family &&
+        res.correct &&
+        !pendingFocusedCheck &&
+        !parityRecovery &&
+        sectionMissesRef.current >= 2 &&
+        consecutive === 0 &&
+        Boolean(pendingRole ?? activeRetryFocusRef.current)
       const nextRetryFocus = family
         ? (res.correct
-          ? (pendingFocusedCheck ? (serverRecoveryRole ?? activeRetryFocusRef.current) : parityRecovery ? 'parity_contrast' : undefined)
+          ? (pendingFocusedCheck
+            ? (serverRecoveryRole ?? activeRetryFocusRef.current)
+            : confirmedFacetRecovery
+              ? (pendingRole ?? activeRetryFocusRef.current)
+              : parityRecovery
+                ? 'parity_contrast'
+                : undefined)
           : computeRetryFocusForMiss())
         : undefined
       const nextSectionMisses = family
@@ -3262,14 +3280,22 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               ) && (() => {
                 const firstSubgoal = subgoalSentence(kps[qe.kpIndex]?.subgoals?.[0])
                 return (
-                  <div data-testid="second-miss-scaffold" className="mt-3 rounded-lg border border-[#ffd479]/40 bg-[#12203a] p-3 text-[14.5px] leading-[1.55] text-[#eef4ff]">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#ffd479]">Step-by-step check</p>
-                    <p className="mt-1">
-                      {firstSubgoal
-                        ? `Start with Step 1: ${firstSubgoal} Use Scratch work on this problem to write each step before checking.`
-                        : 'Slow down and write one step at a time in Scratch work on this problem before checking.'}
-                    </p>
-                  </div>
+                  <>
+                    <div data-testid="second-miss-scaffold" className="mt-3 rounded-lg border border-[#ffd479]/40 bg-[#12203a] p-3 text-[14.5px] leading-[1.55] text-[#eef4ff]">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#ffd479]">Step-by-step check</p>
+                      <p className="mt-1">
+                        {firstSubgoal
+                          ? `Start with Step 1: ${firstSubgoal} Use Scratch work on this problem to write each step before checking.`
+                          : 'Slow down and write one step at a time in Scratch work on this problem before checking.'}
+                      </p>
+                    </div>
+                    <AdaptiveReteachPanel
+                      conceptId={conceptId}
+                      question={qe.q.question}
+                      consecutiveMiss={sectionMisses}
+                      isActiveQuestion
+                    />
+                  </>
                 )
               })()}
               {family && !locked && !blocked && !isSlice2Interactive && (
@@ -3378,14 +3404,21 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                           </p>
                         )}
                         {secondMiss && (
-                          <div data-testid="second-miss-scaffold" className="mt-2.5 rounded-lg border border-[#ffd479]/40 bg-[#12203a] p-3 text-[14.5px] leading-[1.55] text-[#eef4ff]">
-                            <p className="text-xs font-semibold uppercase tracking-wider text-[#ffd479]">Step-by-step check</p>
-                            <p className="mt-1">
-                              {firstSubgoal
-                                ? `Start with Step 1: ${firstSubgoal} Use Scratch work on the next problem to write each step before checking.`
-                                : 'Slow down and write one step at a time in Scratch work on the next problem before checking.'}
-                            </p>
-                          </div>
+                          <>
+                            <div data-testid="second-miss-scaffold" className="mt-2.5 rounded-lg border border-[#ffd479]/40 bg-[#12203a] p-3 text-[14.5px] leading-[1.55] text-[#eef4ff]">
+                              <p className="text-xs font-semibold uppercase tracking-wider text-[#ffd479]">Step-by-step check</p>
+                              <p className="mt-1">
+                                {firstSubgoal
+                                  ? `Start with Step 1: ${firstSubgoal} Use Scratch work on the next problem to write each step before checking.`
+                                  : 'Slow down and write one step at a time in Scratch work on the next problem before checking.'}
+                              </p>
+                            </div>
+                            <AdaptiveReteachPanel
+                              conceptId={conceptId}
+                              question={qe.q.question}
+                              consecutiveMiss={qe.feedback.consecutiveMiss ?? 0}
+                            />
+                          </>
                         )}
                         {gateWorkedAnswer && (
                           <div className="mt-2.5 flex flex-wrap items-center gap-2">
