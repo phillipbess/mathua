@@ -35,6 +35,8 @@ SUITES = {
                                        "matches exact missed place digits and blocks frac.basics.parts completion on the wrong part role",
                                        "matches equivalent-fraction conversion direction in step check and Stage 3 across reload",
                                        "delivers upper-tier Grade 4 difficulty on screen for fluent Learn paths and carries difficulty into Section 2"),
+    "grade4PlaceReteach.test.tsx": (2, "engages tenfold value shifts and place-value ratios in arith.place.thousands KP 2 across fresh and reload",
+                                     "rejects unrelated leading digits in live KP 2 tenfold and ratio guided rebuilds with zero server submits"),
     "grade4RecoveryRegressions.test.tsx": (61, "keeps unfinished remainders ungraded on the starting check", "offers a look back instead of another round",
                                              "enforces protective cooldown across Night Sky",
                                              "separates measuring a checked angle from the new protractor draft",

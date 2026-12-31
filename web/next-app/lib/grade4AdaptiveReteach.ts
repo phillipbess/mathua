@@ -1,3 +1,12 @@
+import {
+  buildPlaceReconstruction,
+  buildPlaceShift,
+  extractPlaceTarget,
+  parsePlaceComparisonPrompt,
+} from './grade4PlaceReteach'
+
+export { extractPlaceTarget, parsePlaceComparisonPrompt }
+
 export interface RepresentationShift {
   heading: string
   body: string
@@ -12,103 +21,8 @@ export interface GuidedReconstruction {
   hint: string
 }
 
-interface PlacePart {
-  digit: number
-  placeName: string
-  plural: string
-  singular: string
-  value: number
-}
-
-const PLACE_NAMES: Array<{ plural: string; singular: string; unit: number }> = [
-  { plural: 'ones', singular: 'one', unit: 1 },
-  { plural: 'tens', singular: 'ten', unit: 10 },
-  { plural: 'hundreds', singular: 'hundred', unit: 100 },
-  { plural: 'thousands', singular: 'thousand', unit: 1000 },
-  { plural: 'ten-thousands', singular: 'ten-thousand', unit: 10000 },
-  { plural: 'hundred-thousands', singular: 'hundred-thousand', unit: 100000 },
-  { plural: 'millions', singular: 'million', unit: 1000000 },
-]
-
 function formatWithCommas(n: number): string {
   return Math.trunc(n).toLocaleString('en-US')
-}
-
-function normalizePlaceWord(raw?: string): string | undefined {
-  if (!raw) return undefined
-  const low = raw.trim().toLowerCase().replace(/\s+/g, '-')
-  const hit = PLACE_NAMES.find(p => p.plural === low || p.singular === low)
-  return hit?.plural
-}
-
-function decomposeWholeNumber(raw: string): { display: string; parts: PlacePart[] } | null {
-  const digits = raw.replace(/,/g, '')
-  if (!/^\d{2,7}$/.test(digits)) return null
-  const num = Number(digits)
-  if (!Number.isFinite(num) || num <= 0) return null
-  const parts: PlacePart[] = []
-  for (let i = 0; i < digits.length; i += 1) {
-    const posFromRight = digits.length - 1 - i
-    const meta = PLACE_NAMES[posFromRight]
-    if (!meta) continue
-    const d = Number(digits[i])
-    parts.push({
-      digit: d,
-      placeName: d === 1 ? meta.singular : meta.plural,
-      plural: meta.plural,
-      singular: meta.singular,
-      value: d * meta.unit,
-    })
-  }
-  return { display: formatWithCommas(num), parts }
-}
-
-function placeOfDigitInNumber(num: string, digit: string): string | undefined {
-  const clean = num.replace(/,/g, '')
-  const idx = clean.indexOf(digit)
-  if (idx < 0) return undefined
-  return PLACE_NAMES[clean.length - 1 - idx]?.plural
-}
-
-export function extractPlaceTarget(question: string): { rawNum: string; targetPlace?: string } | null {
-  const inNumDigit = question.match(/in (?:the number )?(\d{1,3}(?:,\d{3})+|\d{2,7}),?\s+what is the value of (?:the )?(?:digit )?(\d)\b/i)
-  if (inNumDigit) {
-    return { rawNum: inNumDigit[1], targetPlace: placeOfDigitInNumber(inNumDigit[1], inNumDigit[2]) }
-  }
-  const valueOfDigit = question.match(/value of (?:the )?(?:digit )?(\d) in (?:the number )?(\d{1,3}(?:,\d{3})+|\d{2,7})/i)
-  if (valueOfDigit) {
-    return { rawNum: valueOfDigit[2], targetPlace: placeOfDigitInNumber(valueOfDigit[2], valueOfDigit[1]) }
-  }
-  const anyNum = question.match(/\b(\d{1,3}(?:,\d{3})+|\d{2,7})\b/)
-  if (anyNum) {
-    const namedPlace = question.match(/\b(millions|hundred[- ]thousands|ten[- ]thousands|thousands|hundreds|tens|ones)\b/i)
-    return { rawNum: anyNum[1], targetPlace: normalizePlaceWord(namedPlace?.[1]) }
-  }
-  return null
-}
-
-function disjointPlaceCompanion(conceptId: string, question: string): { rawNum: string; targetPlace: string } {
-  const extracted = extractPlaceTarget(question)
-  const used = new Set(question.match(/\d/g) ?? [])
-  const pool = ['5', '1', '4', '7', '2', '8', '3', '6', '9'].filter(d => !used.has(d))
-  const pick = (n: number) => {
-    const fallback = ['5', '2', '8', '4', '6', '1', '9']
-    const out: string[] = []
-    for (let i = 0; i < n; i += 1) {
-      out.push(pool[i] ?? fallback[i % fallback.length])
-    }
-    return out.join('')
-  }
-  const placeIdx = extracted?.targetPlace
-    ? PLACE_NAMES.findIndex(p => p.plural === extracted.targetPlace)
-    : -1
-  if (conceptId === 'arith.place.tens') {
-    const targetPlace = extracted?.targetPlace === 'ones' ? 'ones' : 'tens'
-    return { rawNum: pick(2), targetPlace }
-  }
-  const width = Math.max(3, placeIdx >= 0 ? placeIdx + 1 : 3)
-  const targetPlace = extracted?.targetPlace ?? 'hundreds'
-  return { rawNum: pick(Math.min(width, 7)), targetPlace }
 }
 
 function parseAddOrSub(question: string): { op: '+' | '-'; a: number; b: number } | null {
@@ -206,19 +120,7 @@ export function stepByStepSubgoal(conceptId: string, question: string, fallbackS
  */
 export function buildRepresentationShift(conceptId: string, question: string, isActiveQuestion = false): RepresentationShift {
   if (conceptId.startsWith('arith.place.')) {
-    const target = isActiveQuestion ? null : extractPlaceTarget(question)
-    const dec = target ? decomposeWholeNumber(target.rawNum) : null
-    if (dec && dec.parts.length >= 2) {
-      const cols = dec.parts.map(p => `${p.digit} ${p.placeName} (${formatWithCommas(p.value)})`).join(', ')
-      return {
-        heading: 'Look at it in a place-value chart',
-        body: `Break ${dec.display} by column: ${cols}. Find only the column the question asks about before writing the value.`,
-      }
-    }
-    return {
-      heading: 'Look at it in a place-value chart',
-      body: 'Write the number with ones on the right, then tens, hundreds and thousands moving left. Match the asked digit to its column.',
-    }
+    return buildPlaceShift(question, isActiveQuestion)
   }
   if (conceptId.startsWith('arith.add.') || conceptId.startsWith('arith.sub.')) {
     const expr = isActiveQuestion ? null : parseAddOrSub(question)
@@ -295,24 +197,6 @@ export function buildRepresentationShift(conceptId: string, question: string, is
   return {
     heading: 'Break the problem into one small step',
     body: 'Find the exact quantity being asked for, label what each given number stands for and solve just the first step before combining.',
-  }
-}
-
-function buildPlaceReconstruction(conceptId: string, question: string, isActiveQuestion: boolean): GuidedReconstruction | null {
-  const target = isActiveQuestion ? disjointPlaceCompanion(conceptId, question) : extractPlaceTarget(question)
-  const dec = target ? decomposeWholeNumber(target.rawNum) : null
-  if (!dec || dec.parts.length < 2) return null
-  const targetPart =
-    dec.parts.find(p => target?.targetPlace && p.plural === target.targetPlace) ??
-    dec.parts[0]
-  const placeLabel = target?.targetPlace ?? targetPart.plural
-  return {
-    title: `Let’s build ${dec.display} together`,
-    lines: dec.parts.map(p => `${p.digit} ${p.placeName} = ${formatWithCommas(p.value)}`),
-    prompt: `Which digit tells us how many ${placeLabel} there are in ${dec.display}?`,
-    expected: String(targetPart.digit),
-    confirm: `Yes! ${targetPart.digit} is in the ${placeLabel} place, so its value is ${formatWithCommas(targetPart.value)}. Now try the next problem on your own.`,
-    hint: `Look at the line for ${placeLabel}: the digit in front is ${targetPart.digit}.`,
   }
 }
 

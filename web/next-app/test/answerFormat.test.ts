@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { familyAnswerHint, incompleteAnswerGuidance, editablePhoneDraft, formatForGradingType, formatForQuestion } from '../lib/answerFormat'
-import { buildGuidedReconstruction, buildRepresentationShift, extractPlaceTarget, stepByStepSubgoal } from '../lib/grade4AdaptiveReteach'
+import { buildGuidedReconstruction, buildRepresentationShift, stepByStepSubgoal } from '../lib/grade4AdaptiveReteach'
 
 describe('editable phone drafts', () => {
   it.each([
@@ -128,6 +128,98 @@ it('keeps decimal notation out of fraction scores without evaluating its value',
 // Sentinel supplies the replayed Go questions after the question-aware server
 // grader accepts their keys. Ordinary frontend runs need no local Go installation.
 const formsFile = process.env.NIGHTFALL_SENTINEL_FORMS
+function verifyPlaceReteachProbe(
+  section: string,
+  q: string,
+  key: string,
+  active: boolean,
+  recon: ReturnType<typeof buildGuidedReconstruction>,
+  counts: { tenTimes: number; ratioSame: number; ratioPair: number; singlePlace: number },
+  violations: Set<string>,
+) {
+  const places = ['ones', 'tens', 'hundreds', 'thousands', 'ten-thousands', 'hundred-thousands', 'millions']
+  const units = [1, 10, 100, 1000, 10000, 100000, 1000000]
+  const tenM = q.match(/^In (\d{1,3}(?:,\d{3})+|\d{2,7}), what is the value of a digit (\d) that is 10 times as great/i)
+  const sameM = q.match(/^Compare the two (\d)s in (\d{1,3}(?:,\d{3})+|\d{2,7})\./i)
+  const pairM = q.match(/^Compare the digit (\d) in (\d{1,3}(?:,\d{3})+|\d{2,7}) and in (\d{1,3}(?:,\d{3})+|\d{2,7})\./i)
+  const digValM = q.match(/^In the number (\d{1,3}(?:,\d{3})+|\d{2,7}), what is the value of the digit (\d)\?/i)
+  const namedValM = q.match(/^In the number (\d{1,3}(?:,\d{3})+|\d{2,7}), what is the value of the digit in the (millions|hundred-thousands|ten-thousands|thousands|hundreds|tens|ones) place\?/i)
+  const wholeMilM = q.match(/^How many whole millions are in (\d{1,3}(?:,\d{3})+|\d{2,7})\?/i)
+  if (tenM) {
+    if (!active) counts.tenTimes += 1
+    if (!recon) {
+      violations.add(section + ' missing ten_times_val recon (' + active + ')')
+      return
+    }
+    if (!active) {
+      const clean = tenM[1].replace(/,/g, '')
+      const shiftedPlace = places[clean.length - clean.indexOf(tenM[2])]
+      if (recon.expected !== key || !/10 times/i.test(recon.prompt) || !recon.confirm.toLowerCase().includes(shiftedPlace)) {
+        violations.add(section + ' ten_times_val fresh mismatch: exp=' + recon.expected + ' key=' + key)
+      }
+      return
+    }
+    const nExp = Number(recon.expected)
+    const body = [recon.title, ...recon.lines, recon.prompt].join(' ')
+    if (!/10 times/i.test(recon.prompt) || recon.expected === key || nExp < 10 || nExp % 10 !== 0 || body.includes(tenM[1])) {
+      violations.add(section + ' ten_times_val active mismatch: exp=' + recon.expected + ' key=' + key)
+    }
+    return
+  }
+  if (sameM || pairM) {
+    if (!active) counts[sameM ? 'ratioSame' : 'ratioPair'] += 1
+    if (!recon) {
+      violations.add(section + ' missing ratio recon (' + active + ')')
+      return
+    }
+    if (!active) {
+      const d = Number(sameM ? sameM[1] : pairM![1])
+      const c1 = (sameM ? sameM[2] : pairM![2]).replace(/,/g, '')
+      const c2 = (sameM ? sameM[2] : pairM![3]).replace(/,/g, '')
+      const hi = c1.length - 1 - c1.indexOf(String(d))
+      const lo = c2.length - 1 - (sameM ? c2.lastIndexOf(String(d)) : c2.indexOf(String(d)))
+      const hiVal = (d * units[hi]).toLocaleString('en-US')
+      const loVal = (d * units[lo]).toLocaleString('en-US')
+      if (recon.expected !== key || !/how many times as great/i.test(recon.prompt) || !recon.prompt.includes(hiVal) || !recon.prompt.includes(loVal) || !recon.confirm.includes(Number(key).toLocaleString('en-US'))) {
+        violations.add(section + ' ratio fresh mismatch: exp=' + recon.expected + ' key=' + key)
+      }
+      return
+    }
+    const body = [recon.title, ...recon.lines, recon.prompt].join(' ')
+    const activeNums = sameM ? [sameM[2]] : [pairM![2], pairM![3]]
+    const shapeOk = sameM ? /in a different number/i.test(recon.title) : /across two different numbers/i.test(recon.title)
+    if (!shapeOk || !/how many times as great/i.test(recon.prompt) || !['10', '100', '1000'].includes(recon.expected) || recon.expected === key || activeNums.some(n => body.includes(n))) {
+      violations.add(section + ' ratio active mismatch: exp=' + recon.expected + ' key=' + key)
+    }
+    return
+  }
+  if (digValM || namedValM || wholeMilM) {
+    if (!active) counts.singlePlace += 1
+    const raw = (digValM ?? namedValM ?? wholeMilM)![1]
+    const clean = raw.replace(/,/g, '')
+    let wantPlace = 'millions'
+    let wantDigit = clean[0]
+    if (digValM) {
+      wantDigit = digValM[2]
+      wantPlace = places[clean.length - 1 - clean.indexOf(wantDigit)]
+    } else if (namedValM) {
+      wantPlace = namedValM[2].toLowerCase()
+      wantDigit = clean[clean.length - 1 - places.indexOf(wantPlace)]
+    }
+    if (!recon) {
+      violations.add(section + ' missing single-place recon (' + active + ')')
+      return
+    }
+    if (!recon.prompt.toLowerCase().includes(`how many ${wantPlace} there are`)) {
+      violations.add(section + ' single-place mismatch: want ' + wantPlace + ' got ' + recon.prompt)
+    } else if (!active && (recon.expected !== wantDigit || !recon.confirm.toLowerCase().includes(`in the ${wantPlace} place`))) {
+      violations.add(section + ' single-place fresh expected mismatch: want ' + wantDigit + ' got ' + recon.expected)
+    } else if (active && [recon.title, ...recon.lines, recon.prompt].join(' ').includes(raw)) {
+      violations.add(section + ' single-place active leaked ' + raw)
+    }
+  }
+}
+
 if (formsFile) {
   it('agrees with the Go grader for every replayed Grade 4 section', () => {
     const probes: { Topic: string; Question: string; Answer: string; Hint: string; KP: number; Whole: boolean }[] =
@@ -195,9 +287,10 @@ if (formsFile) {
   })
 
   it('keeps Stage 3 adaptive reteaching on-topic across every replayed Grade 4 section', () => {
-    const probes: { Topic: string; Question: string; KP: number }[] = JSON.parse(readFileSync(formsFile, 'utf8'))
+    const probes: { Topic: string; Question: string; Answer: string; KP: number }[] = JSON.parse(readFileSync(formsFile, 'utf8'))
     const violations = new Set<string>()
-    for (const { Topic: id, Question: q, KP: kp } of probes) {
+    const counts = { tenTimes: 0, ratioSame: 0, ratioPair: 0, singlePlace: 0 }
+    for (const { Topic: id, Question: q, Answer: key, KP: kp } of probes) {
       const section = id + ':' + kp
       for (const active of [false, true]) {
         const shift = buildRepresentationShift(id, q, active)
@@ -210,12 +303,6 @@ if (formsFile) {
           if (/2 packs of 4|packs of 4/i.test(text)) {
             violations.add(section + ' unrelated packs fallback (' + active + ')')
           }
-          if (id.startsWith('arith.place.')) {
-            const target = extractPlaceTarget(q)
-            if (target?.targetPlace && !recon.prompt.toLowerCase().includes(target.targetPlace)) {
-              violations.add(section + ' place target mismatch: want ' + target.targetPlace + ' got ' + recon.prompt)
-            }
-          }
           if (id === 'frac.basics.parts') {
             const wantsNum = /numerator/i.test(q)
             const wantsDen = /denominator/i.test(q)
@@ -227,6 +314,9 @@ if (formsFile) {
             if (!/divide|dividing/i.test(text)) violations.add(section + ' scale_down recon missing divide')
           }
         }
+        if (id.startsWith('arith.place.')) {
+          verifyPlaceReteachProbe(section, q, key, active, recon, counts, violations)
+        }
       }
       if (id === 'frac.basics.equivalent' && /with smaller denominator\s+\d+/i.test(q)) {
         const sub = stepByStepSubgoal(id, q, 'Multiply or divide both numerator and denominator by the same nonzero whole number')
@@ -235,6 +325,10 @@ if (formsFile) {
         }
       }
     }
+    expect(counts.tenTimes).toBeGreaterThan(0)
+    expect(counts.ratioSame).toBeGreaterThan(0)
+    expect(counts.ratioPair).toBeGreaterThan(0)
+    expect(counts.singlePlace).toBeGreaterThan(0)
     expect([...violations], [...violations][0]).toEqual([])
   })
 }
