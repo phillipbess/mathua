@@ -56,6 +56,79 @@ type g4ConceptTimingState struct {
 	verifiedPostMiss bool
 }
 
+func sortGrade4Attempts(attempts []storage.AttemptEntry) []storage.AttemptEntry {
+	sorted := make([]storage.AttemptEntry, len(attempts))
+	copy(sorted, attempts)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if !sorted[i].Timestamp.Equal(sorted[j].Timestamp) {
+			return sorted[i].Timestamp.Before(sorted[j].Timestamp)
+		}
+		return sorted[i].ID < sorted[j].ID
+	})
+	return sorted
+}
+
+func grade4UnverifiedRecoveredConcepts(attempts []storage.AttemptEntry, now time.Time) map[string]bool {
+	if len(attempts) == 0 {
+		return nil
+	}
+	loc := now.Location()
+	if loc == nil {
+		loc = time.Local
+	}
+	sorted := sortGrade4Attempts(attempts)
+	states, _, _ := collectGrade4QuizTimingStates(sorted, nil, loc, now.In(loc).Format("2006-01-02"))
+	out := make(map[string]bool)
+	for cid, st := range states {
+		if st.lastMiss.seen && st.postMissCorrect >= 2 && !st.verifiedPostMiss && st.recoveryDay >= 0 {
+			out[cid] = true
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func applyGrade4UnverifiedMissFloor(attempts []storage.AttemptEntry, out map[string]float64) {
+	// Exponential weakness decay during a recovered practice lesson can drop
+	// an actually missed concept below a never-missed placement prerequisite.
+	// Give unverified post-miss candidates a read-only quiz priority floor
+	// below active weakness (0.35) and above never-missed noise until an
+	// independent quiz or review check succeeds after the latest miss.
+	lastMiss := make(map[string]g4AttemptMark, len(out))
+	lastIndOK := make(map[string]g4AttemptMark, len(out))
+	for _, a := range attempts {
+		if _, ok := out[a.ConceptID]; !ok {
+			continue
+		}
+		if !a.Correct {
+			if g4AfterMark(a.Timestamp, a.ID, lastMiss[a.ConceptID]) {
+				lastMiss[a.ConceptID] = g4AttemptMark{seen: true, ts: a.Timestamp, id: a.ID}
+			}
+			continue
+		}
+		if (a.Source == TaskQuiz || a.Source == TaskReview) && Grade4IndependentEvidenceQualifies(a.ConceptID, a.Question) {
+			if g4AfterMark(a.Timestamp, a.ID, lastIndOK[a.ConceptID]) {
+				lastIndOK[a.ConceptID] = g4AttemptMark{seen: true, ts: a.Timestamp, id: a.ID}
+			}
+		}
+	}
+	const unverifiedMissQuizFloor = 0.25
+	for cid, miss := range lastMiss {
+		if !miss.seen {
+			continue
+		}
+		ind := lastIndOK[cid]
+		if ind.seen && g4AfterMark(ind.ts, ind.id, miss) {
+			continue
+		}
+		if out[cid] < unverifiedMissQuizFloor {
+			out[cid] = unverifiedMissQuizFloor
+		}
+	}
+}
+
 func collectGrade4QuizTimingStates(
 	sorted []storage.AttemptEntry,
 	base map[string]float64,
@@ -87,8 +160,10 @@ func collectGrade4QuizTimingStates(
 		if a.Source == TaskQuiz && a.ConceptID != quiz.LanternConcept && dayKey == todayKey {
 			completedQuizToday = true
 		}
-		if _, ok := base[a.ConceptID]; !ok {
-			continue
+		if base != nil {
+			if _, ok := base[a.ConceptID]; !ok {
+				continue
+			}
 		}
 		st := states[a.ConceptID]
 		if st == nil {
@@ -194,19 +269,19 @@ func computeGrade4QuizTiming(attempts []storage.AttemptEntry, base map[string]fl
 	if loc == nil {
 		loc = time.Local
 	}
-	sorted := make([]storage.AttemptEntry, len(attempts))
-	copy(sorted, attempts)
-	sort.SliceStable(sorted, func(i, j int) bool {
-		if !sorted[i].Timestamp.Equal(sorted[j].Timestamp) {
-			return sorted[i].Timestamp.Before(sorted[j].Timestamp)
-		}
-		return sorted[i].ID < sorted[j].ID
-	})
+	sorted := sortGrade4Attempts(attempts)
 
 	todayKey := now.In(loc).Format("2006-01-02")
 	states, todayIdx, completedQuizToday := collectGrade4QuizTimingStates(sorted, base, loc, todayKey)
 	dailyCooldown, _, stallCooldown := grade4PracticeCooldowns(sorted, now)
 
+	// Protective breaks (daily retry cooldown and 7-day stall backoff) exclude the
+	// concept from Grade 4 quiz selection altogether, including as a mixed-quiz filler.
+	for cid := range out.scores {
+		if dailyCooldown[cid] || stallCooldown[cid] {
+			delete(out.scores, cid)
+		}
+	}
 	for cid, st := range states {
 		if dailyCooldown[cid] || stallCooldown[cid] {
 			continue

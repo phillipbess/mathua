@@ -4495,6 +4495,7 @@ func (e *Engine) quizCandidateWeaknessWithTiming(studentID string, progress map[
 	var attempts []storage.AttemptEntry
 	indepAttempts := map[string]int(nil)
 	practiceAttempts := map[string]int(nil)
+	recoveredUnverified := map[string]bool(nil)
 	if e.grade4 {
 		if rows, err := e.repo.GetAttemptsForStudent(studentID); err == nil && len(rows) > 0 {
 			attempts = rows
@@ -4508,6 +4509,7 @@ func (e *Engine) quizCandidateWeaknessWithTiming(studentID string, progress map[
 					practiceAttempts[a.ConceptID]++
 				}
 			}
+			recoveredUnverified = grade4UnverifiedRecoveredConcepts(attempts, now)
 		}
 	}
 	for _, c := range e.dag.Order() {
@@ -4519,7 +4521,8 @@ func (e *Engine) quizCandidateWeaknessWithTiming(studentID string, progress map[
 			continue
 		}
 		practicedUnverified := e.grade4 && p.Status == string(mastery.StatusMastered) && p.Attempts > 0 && practiceAttempts[c.ID] > 0 && indepAttempts[c.ID] == 0
-		if (p.Status == string(mastery.StatusMastered) && !practicedUnverified) || p.Status == "DECAYING" {
+		recoveredMastered := e.grade4 && p.Status == string(mastery.StatusMastered) && p.Attempts > 0 && recoveredUnverified[c.ID]
+		if (p.Status == string(mastery.StatusMastered) && !practicedUnverified && !recoveredMastered) || p.Status == "DECAYING" {
 			continue
 		}
 		// Placement grants reachability, not evidence. A row with work behind
@@ -4541,64 +4544,13 @@ func (e *Engine) quizCandidateWeaknessWithTiming(studentID string, progress map[
 			}
 		}
 		w := p.WeaknessScore
-		if practicedUnverified && w < 0.25 {
+		if (practicedUnverified || recoveredMastered) && w < 0.25 {
 			w = 0.25
 		}
 		out[c.ID] = w
 	}
 	if e.grade4 && len(out) > 0 && len(attempts) > 0 {
-		// Exponential weakness decay during a recovered practice lesson can drop
-		// an actually missed concept below a never-missed placement prerequisite.
-		// Give unverified post-miss candidates a read-only quiz priority floor
-		// below active weakness (0.35) and above never-missed noise until an
-		// independent quiz or review check succeeds after the latest miss.
-		{
-			type attemptMark struct {
-				seen bool
-				ts   time.Time
-				id   int64
-			}
-			afterMark := func(ts time.Time, id int64, m attemptMark) bool {
-				if !m.seen {
-					return true
-				}
-				if !ts.Equal(m.ts) {
-					return ts.After(m.ts)
-				}
-				return id > m.id
-			}
-			lastMiss := make(map[string]attemptMark, len(out))
-			lastIndOK := make(map[string]attemptMark, len(out))
-			for _, a := range attempts {
-				if _, ok := out[a.ConceptID]; !ok {
-					continue
-				}
-				if !a.Correct {
-					if afterMark(a.Timestamp, a.ID, lastMiss[a.ConceptID]) {
-						lastMiss[a.ConceptID] = attemptMark{seen: true, ts: a.Timestamp, id: a.ID}
-					}
-					continue
-				}
-				if (a.Source == TaskQuiz || a.Source == TaskReview) && Grade4IndependentEvidenceQualifies(a.ConceptID, a.Question) {
-					if afterMark(a.Timestamp, a.ID, lastIndOK[a.ConceptID]) {
-						lastIndOK[a.ConceptID] = attemptMark{seen: true, ts: a.Timestamp, id: a.ID}
-					}
-				}
-			}
-			const unverifiedMissQuizFloor = 0.25
-			for cid, miss := range lastMiss {
-				if !miss.seen {
-					continue
-				}
-				ind := lastIndOK[cid]
-				if ind.seen && afterMark(ind.ts, ind.id, miss) {
-					continue
-				}
-				if out[cid] < unverifiedMissQuizFloor {
-					out[cid] = unverifiedMissQuizFloor
-				}
-			}
-		}
+		applyGrade4UnverifiedMissFloor(attempts, out)
 		timing := computeGrade4QuizTiming(attempts, out, now)
 		return timing.scores, timing
 	}

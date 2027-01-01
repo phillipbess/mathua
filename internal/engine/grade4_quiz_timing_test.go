@@ -16,6 +16,8 @@ func TestGrade4F8AssessmentTimingSentinel(t *testing.T) {
 	t.Run("first_check_deadline_oldest_priority_and_holiday_pause", testF8FirstCheckAndHolidayPause)
 	t.Run("recovery_two_day_deadline_split_quiz_and_cooldown_safety", testF8RecoveryAndCooldownSafety)
 	t.Run("diagnostic_and_unrecovered_miss_guards", testF8DiagnosticAndUnrecoveredMissGuards)
+	t.Run("cooldown_excludes_daily_and_prolonged_fillers_until_expiry", testF8CooldownExcludesFillersUntilExpiry)
+	t.Run("post_mastery_recovery_with_prior_independent_history", testF8PostMasteryRecoveryHistory)
 	t.Run("flag_off_preserves_strict_xp_gate", testF8FlagOffPreservesStrictXPGate)
 }
 
@@ -177,6 +179,88 @@ func testF8DiagnosticAndUnrecoveredMissGuards(t *testing.T) {
 	unrec := computeGrade4QuizTiming(interleaved, map[string]float64{"arith.sub.borrow": 0.4}, f8DayTime(2026, 12, 5, 9))
 	if unrec.evidenceQuizDue || unrec.overdue["arith.sub.borrow"] {
 		t.Fatalf("unrecovered miss with only 1 post-miss hit must not trigger overdue quiz: %+v", unrec)
+	}
+}
+
+func testF8CooldownExcludesFillersUntilExpiry(t *testing.T) {
+	base := map[string]float64{
+		"arith.add.single": 0.25,
+		"arith.sub.single": 0.40,
+		"arith.place.tens": 0.15,
+	}
+	// Day 1: addition recovered. Day 2: subtraction + place.tens practiced.
+	// Day 3: subtraction hits daily cooldown (4 misses today).
+	daily := []storage.AttemptEntry{
+		{ID: 1, ConceptID: "arith.add.single", Source: "practice", Correct: false, Timestamp: f8DayTime(2026, 12, 1, 9)},
+		{ID: 2, ConceptID: "arith.add.single", Source: "practice", Correct: true, Timestamp: f8DayTime(2026, 12, 1, 9)},
+		{ID: 3, ConceptID: "arith.add.single", Source: "practice", Correct: true, Timestamp: f8DayTime(2026, 12, 1, 9)},
+		{ID: 4, ConceptID: "arith.sub.single", Source: "practice", Correct: true, Timestamp: f8DayTime(2026, 12, 2, 9)},
+		{ID: 5, ConceptID: "arith.place.tens", Source: "practice", Correct: true, Timestamp: f8DayTime(2026, 12, 2, 9)},
+		{ID: 6, ConceptID: "arith.sub.single", Source: "practice", Correct: false, Timestamp: f8DayTime(2026, 12, 3, 9)},
+		{ID: 7, ConceptID: "arith.sub.single", Source: "practice", Correct: false, Timestamp: f8DayTime(2026, 12, 3, 9)},
+		{ID: 8, ConceptID: "arith.sub.single", Source: "practice", Correct: false, Timestamp: f8DayTime(2026, 12, 3, 9)},
+		{ID: 9, ConceptID: "arith.sub.single", Source: "practice", Correct: false, Timestamp: f8DayTime(2026, 12, 3, 9)},
+	}
+	d3 := computeGrade4QuizTiming(daily, base, f8DayTime(2026, 12, 3, 12))
+	if !d3.evidenceQuizDue || !d3.overdue["arith.add.single"] {
+		t.Fatalf("expected addition to stay overdue during subtraction break: %+v", d3)
+	}
+	if _, present := d3.scores["arith.sub.single"]; present {
+		t.Fatalf("daily cooled subtraction must be removed from candidate scores: %v", d3.scores)
+	}
+	if _, healthy := d3.scores["arith.place.tens"]; !healthy {
+		t.Fatalf("healthy filler place.tens must remain eligible: %v", d3.scores)
+	}
+	// Next morning (Dec 4): daily break expired -> subtraction returns to scores, still not overdue.
+	d4 := computeGrade4QuizTiming(daily, base, f8DayTime(2026, 12, 4, 9))
+	if _, present := d4.scores["arith.sub.single"]; !present || d4.overdue["arith.sub.single"] {
+		t.Fatalf("expected subtraction to return after daily break without becoming overdue: %+v", d4)
+	}
+
+	// Prolonged stall break: 4 misses Dec 3 + 4 misses Dec 4 -> excluded on Dec 5 (within 7d),
+	// then restored on Dec 12 (8 days after Dec 4).
+	prolonged := append(append([]storage.AttemptEntry{}, daily...),
+		storage.AttemptEntry{ID: 10, ConceptID: "arith.sub.single", Source: "practice", Correct: false, Timestamp: f8DayTime(2026, 12, 4, 9)},
+		storage.AttemptEntry{ID: 11, ConceptID: "arith.sub.single", Source: "practice", Correct: false, Timestamp: f8DayTime(2026, 12, 4, 9)},
+		storage.AttemptEntry{ID: 12, ConceptID: "arith.sub.single", Source: "practice", Correct: false, Timestamp: f8DayTime(2026, 12, 4, 9)},
+		storage.AttemptEntry{ID: 13, ConceptID: "arith.sub.single", Source: "practice", Correct: false, Timestamp: f8DayTime(2026, 12, 4, 9)},
+	)
+	d5 := computeGrade4QuizTiming(prolonged, base, f8DayTime(2026, 12, 5, 9))
+	if _, present := d5.scores["arith.sub.single"]; present {
+		t.Fatalf("prolonged stall subtraction must stay excluded on Dec 5: %v", d5.scores)
+	}
+	d12 := computeGrade4QuizTiming(prolonged, base, f8DayTime(2026, 12, 12, 10))
+	if _, present := d12.scores["arith.sub.single"]; !present || d12.overdue["arith.sub.single"] {
+		t.Fatalf("expected subtraction to return after 7-day stall expiry without overdue: %+v", d12)
+	}
+}
+
+func testF8PostMasteryRecoveryHistory(t *testing.T) {
+	// Exact R2 sequence: prior review/quiz passes, day 17 quiz miss, day 21 practice miss + 4 hits.
+	attempts := []storage.AttemptEntry{
+		{ID: 1, ConceptID: "arith.place.thousands", Source: TaskReview, Correct: true, Question: "What is the value of the digit 6 in 6,412?", Timestamp: f8DayTime(2026, 12, 13, 10)},
+		{ID: 2, ConceptID: "arith.place.thousands", Source: TaskReview, Correct: true, Question: "What is the value of the digit 4 in 3,412?", Timestamp: f8DayTime(2026, 12, 17, 9)},
+		{ID: 3, ConceptID: "arith.place.thousands", Source: TaskQuiz, Correct: true, Question: "What is the value of the digit 8 in 8,215?", Timestamp: f8DayTime(2026, 12, 17, 10)},
+		{ID: 4, ConceptID: "arith.place.thousands", Source: TaskQuiz, Correct: false, Question: "What is the value of the digit 7 in 5,742?", Timestamp: f8DayTime(2026, 12, 17, 10)},
+		{ID: 5, ConceptID: "arith.place.thousands", Source: "practice", Correct: false, Question: "What is the value of the digit 5 in 5,193?", Timestamp: f8DayTime(2026, 12, 21, 10)},
+		{ID: 6, ConceptID: "arith.place.thousands", Source: "practice", Correct: true, Question: "What is the value of the digit 3 in 3,841?", Timestamp: f8DayTime(2026, 12, 21, 10)},
+		{ID: 7, ConceptID: "arith.place.thousands", Source: "practice", Correct: true, Question: "What is the value of the digit 9 in 2,941?", Timestamp: f8DayTime(2026, 12, 21, 10)},
+		{ID: 8, ConceptID: "arith.place.thousands", Source: "practice", Correct: true, Question: "What is the value of the digit 2 in 7,281?", Timestamp: f8DayTime(2026, 12, 21, 10)},
+		{ID: 9, ConceptID: "arith.place.thousands", Source: "practice", Correct: true, Question: "What is the value of the digit 6 in 1,682?", Timestamp: f8DayTime(2026, 12, 21, 10)},
+		{ID: 10, ConceptID: "arith.add.single", Source: "practice", Correct: true, Question: "3 + 4 = ?", Timestamp: f8DayTime(2026, 12, 22, 10)},
+	}
+	rec := grade4UnverifiedRecoveredConcepts(attempts, f8DayTime(2026, 12, 23, 10))
+	if !rec["arith.place.thousands"] {
+		t.Fatalf("expected post-mastery recovered arith.place.thousands to be flagged, got %v", rec)
+	}
+	// A later qualifying independent pass clears the obligation.
+	cleared := append(attempts, storage.AttemptEntry{
+		ID: 11, ConceptID: "arith.place.thousands", Source: TaskQuiz, Correct: true,
+		Question: "What is the value of the digit 4 in 4,918?", Timestamp: f8DayTime(2026, 12, 23, 11),
+	})
+	recAfter := grade4UnverifiedRecoveredConcepts(cleared, f8DayTime(2026, 12, 24, 10))
+	if recAfter["arith.place.thousands"] {
+		t.Fatalf("expected qualifying post-recovery quiz pass to clear recovery obligation, got %v", recAfter)
 	}
 }
 
