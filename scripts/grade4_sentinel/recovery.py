@@ -1664,6 +1664,7 @@ def _verify_two_miss_tables_recovery(page, base, db, wire, token, uid):
 
     _n5_fraction_repeated_miss_contrast(page, base, db, wire, token, uid)
     _n5_decimal_reverse_contrast(page, base, db, wire, token, uid)
+    _p1_ordinary_divisibility_no_forced_alternation(page, base, db, wire, token, uid)
 
 
 def _n5_fraction_repeated_miss_contrast(page, base, db, wire, token, uid):
@@ -1792,6 +1793,106 @@ def _n5_decimal_reverse_contrast(page, base, db, wire, token, uid):
         d_rows = c.execute("select source, correct from attempts where student_id=? and concept_id=? order by id",
                            (uid, dcid)).fetchall()
         require(d_rows == [("practice", 1), ("practice", 1)], f"R2 SQLite rows mismatch: {d_rows}")
+
+
+def _p1_ordinary_divisibility_no_forced_alternation(page, base, db, wire, token, uid):
+    """P1: ordinary binary divisibility permits same-answer neighbors and survives 390px flows."""
+    from playwright.sync_api import expect
+
+    cid = "arith.factor.divisibility"
+    div_re = re.compile(r"Is (\d+) divisible by (\d+)\?")
+
+    def sem_answer(q_text):
+        m = div_re.search(q_text)
+        require(m is not None, f"unparsed divisibility prompt: {q_text}")
+        return "Yes" if int(m.group(1)) % int(m.group(2)) == 0 else "No"
+
+    def pick_letter(q_text, want_right):
+        want = sem_answer(q_text)
+        return next(k for k, lbl in choices(q_text).items() if (lbl.strip() == want) == want_right)
+
+    def wait_pending(want_answered, prev_q):
+        deadline = time.monotonic() + 5
+        while True:
+            st = wire(STATE + "?concept=" + cid, token).get("state") or {}
+            nxt = (st.get("pending_question") or {}).get("question")
+            if st.get("answered") == want_answered and nxt and nxt != prev_q:
+                return nxt
+            require(time.monotonic() < deadline, f"P1 divisibility pending step {want_answered} did not persist")
+            page.wait_for_timeout(100)
+
+    # 1. Confirm live ordinary KP 3 batches naturally contain both same-answer and opposite-answer pairs.
+    same_pairs, diff_pairs = 0, 0
+    for seed in range(93100, 93124):
+        qs = wire(f"lessons/{cid}/practice?kp_ordinal=3&count=3&difficulty=0.4&seed={seed}", token)["questions"]
+        require(len(qs) == 3, f"divisibility KP 3 seed {seed} returned {len(qs)} items")
+        if sem_answer(qs[0]["question"]) == sem_answer(qs[1]["question"]):
+            same_pairs += 1
+        else:
+            diff_pairs += 1
+    require(same_pairs > 0 and diff_pairs > 0,
+            f"P1 divisibility KP 3 still forced binary alternation: same={same_pairs} diff={diff_pairs}")
+
+    # 2. Fresh 390px Learn entry on KP 1 -> miss Q1 -> fresh retry + buffer refresh -> 2 right -> KP 2 advance.
+    with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{cid}/practice" and
+                              parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["1"]) as r_fresh:
+        page.goto(base + "/learn?concept=" + cid)
+    require(r_fresh.value.status == 200, "P1 divisibility fresh KP 1 open refused")
+    kp1_qs = r_fresh.value.json()["questions"]
+    require(len(kp1_qs) >= 2, "P1 divisibility fresh KP 1 returned fewer than 2 items")
+    page.get_by_role("button", name=re.compile(r"^(Try it|Next)")).first.click()
+    qf1 = kp1_qs[0]["question"]
+    expect(page.get_by_text(qf1.splitlines()[0], exact=True).first).to_be_visible()
+    page.get_by_role("textbox", name="Your answer", exact=True).fill(pick_letter(qf1, False))
+    page.get_by_role("button", name="Check", exact=True).click()
+    qf2 = wait_pending(1, qf1)
+    expect(page.get_by_text(qf2.splitlines()[0], exact=True).first).to_be_visible()
+    page.get_by_role("textbox", name="Your answer", exact=True).fill(pick_letter(qf2, True))
+    page.get_by_role("button", name="Check", exact=True).click()
+    qf3 = wait_pending(2, qf2)
+    require(qf3.splitlines()[0] != qf1.splitlines()[0], f"P1 divisibility KP 1 repeated missed stem: {qf3}")
+    expect(page.get_by_text(qf3.splitlines()[0], exact=True).first).to_be_visible()
+    page.get_by_role("textbox", name="Your answer", exact=True).fill(pick_letter(qf3, True))
+    with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{cid}/practice" and
+                              parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["2"]) as r_kp2:
+        page.get_by_role("button", name="Check", exact=True).click()
+    require(r_kp2.value.status == 200, "P1 divisibility KP 2 advance refused")
+
+    # 3. Live 390px resume on KP 3 without a prefilled pending prompt -> Q1 -> reload saved Q2 -> complete.
+    seq = wire(STATE, token).get("client_seq", 0) + 1
+    saved_kp3 = wire(STATE, token, dict(client_seq=seq, concept_id=cid, kp_index=2, consecutive=0, answered=0, correct=0))
+    require(saved_kp3.get("saved") is True, f"P1 divisibility KP 3 bookmark save failed: {saved_kp3}")
+    with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{cid}/practice" and
+                              parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["3"]) as r_open:
+        page.goto(base + "/learn?concept=" + cid)
+    require(r_open.value.status == 200, "P1 divisibility KP 3 open refused")
+    open_qs = r_open.value.json()["questions"]
+    require(len(open_qs) >= 2, "P1 divisibility KP 3 open returned fewer than 2 items")
+    q1 = open_qs[0]["question"]
+    expect(page.get_by_text(q1.splitlines()[0], exact=True).first).to_be_visible()
+    page.get_by_role("textbox", name="Your answer", exact=True).fill(pick_letter(q1, True))
+    page.get_by_role("button", name="Check", exact=True).click()
+    q2 = open_qs[1]["question"]
+    expect(page.get_by_text(q2.splitlines()[0], exact=True).first).to_be_visible()
+    deadline = time.monotonic() + 5
+    while True:
+        st = wire(STATE + "?concept=" + cid, token).get("state") or {}
+        if st.get("consecutive") == 1 and (st.get("pending_question") or {}).get("question") == q2:
+            break
+        require(time.monotonic() < deadline, "P1 divisibility KP 3 pending item 2 did not persist")
+        page.wait_for_timeout(100)
+    page.reload()
+    expect(page.get_by_text(q2.splitlines()[0], exact=True).first).to_be_visible()
+    page.get_by_role("textbox", name="Your answer", exact=True).fill(pick_letter(q2, True))
+    page.get_by_role("button", name="Check", exact=True).click()
+    expect(page.get_by_role("region", name="Lesson complete")).to_be_visible()
+    with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
+        rows = c.execute("select source, correct, question from attempts where student_id=? and concept_id=? order by id",
+                         (uid, cid)).fetchall()
+        stems = {r[2].splitlines()[0] for r in rows}
+        require([(r[0], r[1]) for r in rows] == [("practice", 0), ("practice", 1), ("practice", 1), ("practice", 1), ("practice", 1)]
+                and len(stems) == 5,
+                f"P1 divisibility SQLite rows mismatch: {rows}")
 
 
 def run_handoffs(browser, base, db, wire, report, password, folder):

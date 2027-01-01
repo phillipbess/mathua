@@ -17,20 +17,42 @@ import (
 
 func checkPracticeBatchVariation(t *testing.T) {
 	t.Helper()
-	// 1. Direct unit check on g4DiversifyPracticeBatch: avoids back-to-back
-	// identical answers and decision tags while preserving lead item and length.
+	// 1. Direct unit checks on g4DiversifyPracticeBatch:
+	// preserves lead item, length and structural decision-tag variety even when
+	// varied problems legitimately share the same answer, permits same-answer
+	// neighbors on untagged binary/comparison pools and preserves depleted pools.
 	pool := []generator.Problem{
 		{Question: "q1", Answer: "12", Facts: map[string]string{"kind": "mult_larger"}},
-		{Question: "q2", Answer: "12", Facts: map[string]string{"kind": "mult_larger"}},
-		{Question: "q3", Answer: "18", Facts: map[string]string{"kind": "add_larger"}},
+		{Question: "q2", Answer: "18", Facts: map[string]string{"kind": "mult_larger"}},
+		{Question: "q3", Answer: "12", Facts: map[string]string{"kind": "add_larger"}},
 		{Question: "q4", Answer: "12", Facts: map[string]string{"kind": "find_mult"}},
 	}
 	got := g4DiversifyPracticeBatch(pool, 3)
 	if len(got) != 3 || got[0].Question != "q1" {
 		t.Fatalf("diversifier must keep lead item and length 3: %+v", got)
 	}
-	if got[1].Answer == got[0].Answer || got[1].Facts["kind"] == got[0].Facts["kind"] {
-		t.Fatalf("diversifier failed to break back-to-back answer/kind tie: %+v", got)
+	if got[1].Question != "q3" || got[1].Facts["kind"] == got[0].Facts["kind"] {
+		t.Fatalf("diversifier should vary decision tag even when answer matches lead: %+v", got)
+	}
+	// Untagged binary pool must NOT skip a natural same-answer neighbor to force alternation.
+	binPool := []generator.Problem{
+		{Question: "Is 96 divisible by 6?", Answer: "Yes"},
+		{Question: "Is 78 divisible by 6?", Answer: "Yes"},
+		{Question: "Is 76 divisible by 6?", Answer: "No"},
+	}
+	binGot := g4DiversifyPracticeBatch(binPool, 2)
+	if len(binGot) != 2 || binGot[0].Answer != "Yes" || binGot[1].Answer != "Yes" {
+		t.Fatalf("diversifier forced binary answer alternation on untagged pool: %+v", binGot)
+	}
+	// Comparison "op" tag must NOT be treated as a decision tag to force symbol alternation.
+	cmpPool := []generator.Problem{
+		{Question: "c1", Answer: "greater than (>)", Facts: map[string]string{"op": ">"}},
+		{Question: "c2", Answer: "greater than (>)", Facts: map[string]string{"op": ">"}},
+		{Question: "c3", Answer: "less than (<)", Facts: map[string]string{"op": "<"}},
+	}
+	cmpGot := g4DiversifyPracticeBatch(cmpPool, 2)
+	if len(cmpGot) != 2 || cmpGot[0].Question != "c1" || cmpGot[1].Question != "c2" {
+		t.Fatalf("diversifier forced symbol alternation via Facts[op]: %+v", cmpGot)
 	}
 	// Depleted single-answer pool never drops items.
 	sameAns := []generator.Problem{
@@ -45,52 +67,29 @@ func checkPracticeBatchVariation(t *testing.T) {
 		t.Fatalf("negative count must return nil, got %+v", out)
 	}
 
-	// 2. Live HTTP /api/lessons/{id}/practice check across comparison and fraction topics.
+	// 2. Fail-first negative controls and live HTTP semantic transition checks
+	// across primary (712000-712099) and held-out (834311-834410) seed sets.
+	checkP1TransitionOracleNegativeControls(t)
 	h, restart := openAccelFixture(t)
 	tok, id := quizGuest(t, h.mux)
 	who := restartIdentity{ID: id, Token: tok}
 	h, _ = runGrade4AccelPlacement(t, h, restart, who, 0, func(_, _ string, _ int) (bool, float64) {
 		return true, 4.0
 	})
-	extractChoiceText := func(q, letter string) string {
-		prefix := letter + ") "
-		for _, line := range strings.Split(q, "\n") {
-			trimmed := strings.TrimSpace(line)
-			if strings.HasPrefix(trimmed, prefix) {
-				return strings.TrimSpace(strings.TrimPrefix(trimmed, prefix))
-			}
-		}
-		return letter
+	now := time.Now().UTC()
+	if err := h.app.repo.UpsertProgress(&storage.ConceptProgress{
+		StudentID:     id,
+		ConceptID:     "arith.factor.find",
+		Status:        string(mastery.StatusMastered),
+		WeaknessScore: 0.05,
+		Attempts:      4,
+		Streak:        4,
+		SM2EFactor:    2.5,
+		LastAttempted: &now,
+	}); err != nil {
+		t.Fatal(err)
 	}
-	// Across 10 deterministic seeds, the live server diversifier prevents
-	// back-to-back identical comparison symbols in 4-item batches.
-	for seed := 4201; seed <= 4210; seed++ {
-		url := fmt.Sprintf("/api/lessons/arith.compare.whole/practice?count=4&kp_ordinal=1&seed=%d", seed)
-		raw := familyRequest(t, h, who, http.MethodGet, url, "", http.StatusOK)
-		var resp struct {
-			Questions []struct {
-				Question string `json:"question"`
-			} `json:"questions"`
-		}
-		if err := json.Unmarshal([]byte(raw), &resp); err != nil {
-			t.Fatalf("decode compare.whole seed %d: %v", seed, err)
-		}
-		if len(resp.Questions) != 4 {
-			t.Fatalf("compare.whole seed %d returned %d items, want 4", seed, len(resp.Questions))
-		}
-		prevSym := ""
-		for idx, item := range resp.Questions {
-			letter, ok := vc2x2PureSolve("arith.compare.whole", item.Question)
-			if !ok {
-				t.Fatalf("compare.whole solver failed on seed %d item %d: %q", seed, idx, item.Question)
-			}
-			sym := extractChoiceText(item.Question, letter)
-			if idx > 0 && sym == prevSym {
-				t.Fatalf("compare.whole seed %d repeated identical comparison symbol %q back-to-back at %d", seed, sym, idx)
-			}
-			prevSym = sym
-		}
-	}
+	checkP1LiveSemanticTransitions(t, h, who)
 	for _, tc := range []struct {
 		cid string
 		kp  int

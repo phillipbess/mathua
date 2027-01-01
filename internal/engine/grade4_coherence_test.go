@@ -4363,22 +4363,51 @@ func TestGrade4TeacherV2PolishRepairs(t *testing.T) {
 		t.Fatal("expected even-denominator benchmark explanations to mention Half of")
 	}
 
-	// 4. Equivalent fractions vary across strip, number_line and missing_numerator while preserving denominator prompt & grading.
+	// 4. Equivalent fractions vary across entry and upper-tier forms while matching
+	// each form's requested numerator/denominator, cross-product equivalence and grading.
 	eqKinds := map[string]bool{}
-	for i := 0; i < 120; i++ {
+	for i := 0; i < 240; i++ {
 		p, err := reg.GenerateContext("frac.basics.equivalent", generator.GeneratorContext{Difficulty: 0.5, Grade4: true})
 		if err != nil {
 			t.Fatal(err)
 		}
-		eqKinds[p.Facts["kind"]] = true
-		if !strings.Contains(p.Question, "with denominator ") {
-			t.Fatalf("frac.basics.equivalent missing denominator phrase: %q", p.Question)
+		kind := p.Facts["kind"]
+		eqKinds[kind] = true
+		switch kind {
+		case "scale_down":
+			if !strings.Contains(p.Question, "with smaller denominator "+p.Facts["eq_den"]) {
+				t.Fatalf("frac.basics.equivalent scale_down missing smaller denominator phrase: %q", p.Question)
+			}
+		case "missing_denominator":
+			if !strings.Contains(p.Question, "that has numerator "+p.Facts["eq_num"]) {
+				t.Fatalf("frac.basics.equivalent missing_denominator missing numerator phrase: %q", p.Question)
+			}
+		default:
+			if !strings.Contains(p.Question, "with denominator "+p.Facts["eq_den"]) {
+				t.Fatalf("frac.basics.equivalent (%s) missing denominator phrase: %q", kind, p.Question)
+			}
+		}
+		origNum, e1 := strconv.Atoi(p.Facts["num"])
+		origDen, e2 := strconv.Atoi(p.Facts["den"])
+		eqNum, e3 := strconv.Atoi(p.Facts["eq_num"])
+		eqDen, e4 := strconv.Atoi(p.Facts["eq_den"])
+		if e1 != nil || e2 != nil || e3 != nil || e4 != nil || origDen <= 0 || eqDen <= 0 || origNum*eqDen != eqNum*origDen {
+			t.Fatalf("frac.basics.equivalent invalid equivalence facts %v for %q", p.Facts, p.Question)
+		}
+		wantAns := fmt.Sprintf("%d/%d", eqNum, eqDen)
+		if p.Answer != wantAns {
+			t.Fatalf("frac.basics.equivalent (%s) answer = %q, want %q for %q", kind, p.Answer, wantAns, p.Question)
 		}
 		if res := eng.GradeAnswerForQuestion("frac.basics.equivalent", p.Question, p.Answer, p.Answer); !res.Correct {
 			t.Fatalf("frac.basics.equivalent failed to grade own answer %q for %q", p.Answer, p.Question)
 		}
+		// Incorrect-form control: repeating the unscaled starting fraction must not earn credit.
+		origFrac := fmt.Sprintf("%d/%d", origNum, origDen)
+		if res := eng.GradeAnswerForQuestion("frac.basics.equivalent", p.Question, p.Answer, origFrac); res.Correct {
+			t.Fatalf("frac.basics.equivalent wrongly credited unscaled original %q for %q", origFrac, p.Question)
+		}
 	}
-	for _, wantKind := range []string{"strip", "number_line", "missing_numerator"} {
+	for _, wantKind := range []string{"strip", "number_line", "missing_numerator", "scale_down", "missing_denominator", "tenths_hundredths"} {
 		if !eqKinds[wantKind] {
 			t.Fatalf("frac.basics.equivalent missing kind %q in %v", wantKind, eqKinds)
 		}

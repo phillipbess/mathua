@@ -6,8 +6,12 @@ import (
 	"github.com/chuma-beep/mathua/internal/generator"
 )
 
+// g4ProblemDecisionTag returns the structural task or decision tag of a
+// problem without inspecting answer values or comparison symbols ("op"), so
+// ordinary practice batches diversify task structure without making answers
+// predictable from the previous question.
 func g4ProblemDecisionTag(p generator.Problem) string {
-	for _, key := range []string{"kind", "mode", "label", "direction", "op"} {
+	for _, key := range []string{"kind", "mode", "label", "direction"} {
 		if v := strings.TrimSpace(p.Facts[key]); v != "" {
 			return key + ":" + strings.ToLower(v)
 		}
@@ -15,15 +19,12 @@ func g4ProblemDecisionTag(p generator.Problem) string {
 	return ""
 }
 
-func g4NormPracticeAnswer(p generator.Problem) string {
-	return strings.ToLower(strings.TrimSpace(p.Answer))
-}
-
 // g4DiversifyPracticeBatch selects up to count problems from candidates while
-// keeping the lead priority item first and avoiding back-to-back identical
-// answers or decision tags whenever the candidate pool offers variety.
-// Depleted or single-answer pools always fall back to the remaining items so
-// batch length never shrinks.
+// keeping the lead priority item first and preferring a different structural
+// decision tag when the pool offers variety. It never penalizes equal answers
+// so same-answer neighbors remain naturally possible on binary and comparison
+// topics. Depleted or single-tag pools fall back to remaining items in order
+// so batch length never shrinks.
 func g4DiversifyPracticeBatch(candidates []generator.Problem, count int) []generator.Problem {
 	if count <= 0 || len(candidates) == 0 {
 		return nil
@@ -38,40 +39,31 @@ func g4DiversifyPracticeBatch(candidates []generator.Problem, count int) []gener
 	used[0] = true
 
 	for len(out) < limit {
-		prev := out[len(out)-1]
-		prevAns := g4NormPracticeAnswer(prev)
-		prevTag := g4ProblemDecisionTag(prev)
+		prevTag := g4ProblemDecisionTag(out[len(out)-1])
 		bestIdx := -1
-		bestTier := 99
+		fallbackIdx := -1
 		for i, cand := range candidates {
 			if used[i] {
 				continue
 			}
-			ansDiff := prevAns != "" && g4NormPracticeAnswer(cand) != prevAns
-			candTag := g4ProblemDecisionTag(cand)
-			tagDiff := prevTag != "" && candTag != "" && candTag != prevTag
-			tier := 3
-			switch {
-			case ansDiff && tagDiff:
-				tier = 0
-			case ansDiff:
-				tier = 1
-			case tagDiff:
-				tier = 2
+			if fallbackIdx < 0 {
+				fallbackIdx = i
 			}
-			if tier < bestTier {
-				bestTier = tier
+			candTag := g4ProblemDecisionTag(cand)
+			if prevTag != "" && candTag != "" && candTag != prevTag {
 				bestIdx = i
-				if tier == 0 {
-					break
-				}
+				break
 			}
 		}
-		if bestIdx < 0 {
+		pick := bestIdx
+		if pick < 0 {
+			pick = fallbackIdx
+		}
+		if pick < 0 {
 			break
 		}
-		used[bestIdx] = true
-		out = append(out, candidates[bestIdx])
+		used[pick] = true
+		out = append(out, candidates[pick])
 	}
 	return out
 }
