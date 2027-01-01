@@ -115,6 +115,10 @@ type RecommendInput struct {
 	DueReviews int
 	// QuizDue is whether the XP gate has been met since the last completed quiz.
 	QuizDue bool
+	// QuizOutranksResume allows a ready mastery check to lead ahead of an ordinary
+	// resumed lesson (bucketResume) while still yielding to due reviews and true
+	// targeted prerequisite remediation (bucketRemediation).
+	QuizOutranksResume bool
 	// ConceptsMastered and AttemptedDays decide whether this learner is new enough to be
 	// offered the diagnostic rather than a concept.
 	ConceptsMastered int
@@ -332,7 +336,15 @@ func (s *Scheduler) Recommend(in RecommendInput) RecommendationResponse {
 		}
 		// A due retrieval check or targeted remediation outranks the quiz.
 		// Only when nothing is due does the quiz lead.
-		if len(picked) > 0 && (picked[0].Kind == KindReview || picked[0].Reason == ReasonPrerequisite) {
+		blockedByHead := false
+		if len(picked) > 0 {
+			if in.QuizOutranksResume {
+				blockedByHead = picked[0].Kind == KindReview || picked[0].bucket == bucketRemediation
+			} else {
+				blockedByHead = picked[0].Kind == KindReview || picked[0].Reason == ReasonPrerequisite
+			}
+		}
+		if blockedByHead {
 			resp.Alternatives = append(resp.Alternatives, mc)
 		} else {
 			picked = append([]Recommendation{mc}, picked...)

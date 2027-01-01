@@ -821,6 +821,11 @@ func (s *Server) handleScores(w http.ResponseWriter, r *http.Request) {
 	// The XP gate alone is not enough to advertise a check. When every learned
 	// concept is mastered, the session endpoint has no candidate and answers
 	// 422; do not recommend an action that cannot start (report 291).
+	if s.grade4 && !scores.QuizDue {
+		if due, err := s.eng.QuizDue(studentID); err == nil && due {
+			scores.QuizDue = true
+		}
+	}
 	if scores.QuizDue {
 		if ready, err := s.eng.HasQuizCandidates(studentID); err == nil && !ready {
 			scores.QuizDue = false
@@ -6617,6 +6622,10 @@ func timedQuizFeedback(correct bool) string {
 // second interleaved independent check (never back-to-back) while preserving
 // single-concept quizzes and keeping Lantern's product check single-slot.
 func grade4InterleaveQuizConcepts(picked []*concepts.Concept) []*concepts.Concept {
+	return grade4InterleaveQuizConceptsWithOverdue(picked, nil)
+}
+
+func grade4InterleaveQuizConceptsWithOverdue(picked []*concepts.Concept, overdue map[string]bool) []*concepts.Concept {
 	if len(picked) < 2 {
 		return picked
 	}
@@ -6629,12 +6638,22 @@ func grade4InterleaveQuizConcepts(picked []*concepts.Concept) []*concepts.Concep
 	if len(repeatables) == 0 {
 		return picked
 	}
-	// Reserve room for up to 2 interleaved confirming checks inside QuizSize (5).
+	overduePicked := 0
+	for _, c := range picked {
+		if overdue[c.ID] {
+			overduePicked++
+		}
+	}
+	// Reserve room for up to 2 interleaved confirming checks inside QuizSize (5),
+	// unless 4 or 5 picked concepts are overdue for independent verification.
 	maxUnique := quiz.QuizSize
 	if len(picked) >= 3 && len(repeatables) >= 2 {
 		maxUnique = quiz.QuizSize - 2 // [C0, C1, C2, C0, C1]
 	} else if len(picked) >= 2 {
 		maxUnique = min(len(picked), quiz.QuizSize-1)
+	}
+	if overduePicked > maxUnique {
+		maxUnique = min(len(picked), min(overduePicked, quiz.QuizSize))
 	}
 	firstPass := picked
 	if len(firstPass) > maxUnique {
@@ -6829,7 +6848,7 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 	}
 	qEng := quiz.NewEngine(s.eng.GetDAG(), s.eng.GetGeneratorRegistry())
 	if s.grade4 && studentID != "" {
-		quizConcepts = grade4InterleaveQuizConcepts(quizConcepts)
+		quizConcepts = grade4InterleaveQuizConceptsWithOverdue(quizConcepts, s.eng.Grade4OverdueQuizConcepts(studentID))
 	}
 	sess := qEng.Start(quizConcepts)
 	sess.Product = product

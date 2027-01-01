@@ -541,6 +541,7 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 		ServedPerDay:        servedPerDayCap,
 	}
 	if e.grade4 {
+		req.QuizOutranksResume = true
 		req.LayeringSkills = Grade4EntryLayeringSkills(e.dag)
 		if lastConceptID != "" {
 			if lc := e.dag.Concept(lastConceptID); lc != nil && lc.InterferenceGroup != "" {

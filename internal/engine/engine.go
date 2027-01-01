@@ -3011,7 +3011,18 @@ func (e *Engine) QuizDue(studentID string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return since >= QuizGateXP, nil
+	if since >= QuizGateXP {
+		return true, nil
+	}
+	if !e.grade4 || studentID == "" {
+		return false, nil
+	}
+	progress, err := e.repo.GetAllProgress(studentID)
+	if err != nil || len(progress) == 0 {
+		return false, nil
+	}
+	_, timing := e.quizCandidateWeaknessWithTiming(studentID, progress)
+	return timing.evidenceQuizDue, nil
 }
 
 // TimedQuizEligibleXP returns the positive XP the learner has earned since
@@ -4410,7 +4421,7 @@ func (e *Engine) PickQuizConcepts(studentID string) ([]*concepts.Concept, error)
 	if err != nil {
 		return nil, fmt.Errorf("load quiz candidates: %w", err)
 	}
-	weak := e.quizCandidateWeakness(studentID, progress)
+	weak, timing := e.quizCandidateWeaknessWithTiming(studentID, progress)
 	if len(weak) == 0 {
 		return nil, nil
 	}
@@ -4419,6 +4430,42 @@ func (e *Engine) PickQuizConcepts(studentID string) ([]*concepts.Concept, error)
 	var recent map[string]bool
 	if len(weak) > quiz.QuizSize {
 		recent = e.recentQuizConcepts(studentID)
+	}
+	if e.grade4 && len(timing.overdue) > 0 {
+		var overdue []*concepts.Concept
+		rest := make(map[string]float64, len(weak))
+		for _, c := range e.dag.Order() {
+			w, ok := weak[c.ID]
+			if !ok {
+				continue
+			}
+			if timing.overdue[c.ID] {
+				overdue = append(overdue, c)
+			} else {
+				rest[c.ID] = w
+			}
+		}
+		if len(overdue) > 0 {
+			sort.Slice(overdue, func(i, j int) bool {
+				wi, wj := weak[overdue[i].ID], weak[overdue[j].ID]
+				if wi != wj {
+					return wi > wj
+				}
+				return overdue[i].ID < overdue[j].ID
+			})
+			if len(overdue) >= quiz.QuizSize {
+				return overdue[:quiz.QuizSize], nil
+			}
+			if len(rest) == 0 {
+				return overdue, nil
+			}
+			fill := quiz.PickQuizConceptsFromCandidates(e.dag, rest, recent)
+			need := quiz.QuizSize - len(overdue)
+			if len(fill) > need {
+				fill = fill[:need]
+			}
+			return append(overdue, fill...), nil
+		}
 	}
 	return quiz.PickQuizConceptsFromCandidates(e.dag, weak, recent), nil
 }
@@ -4434,8 +4481,13 @@ func (e *Engine) PickQuizConcepts(studentID string) ([]*concepts.Concept, error)
 // attempt is not evidence of learning, and placement-only reachability is not
 // evidence either.
 func (e *Engine) quizCandidateWeakness(studentID string, progress map[string]*storage.ConceptProgress) map[string]float64 {
+	scores, _ := e.quizCandidateWeaknessWithTiming(studentID, progress)
+	return scores
+}
+
+func (e *Engine) quizCandidateWeaknessWithTiming(studentID string, progress map[string]*storage.ConceptProgress) (map[string]float64, grade4QuizTiming) {
 	if len(progress) == 0 {
-		return nil
+		return nil, grade4QuizTiming{}
 	}
 	snapshots := e.conceptSnapshotsFrom(studentID, progress)
 	now := time.Now()
@@ -4547,8 +4599,10 @@ func (e *Engine) quizCandidateWeakness(studentID string, progress map[string]*st
 				}
 			}
 		}
+		timing := computeGrade4QuizTiming(attempts, out, now)
+		return timing.scores, timing
 	}
-	return out
+	return out, grade4QuizTiming{scores: out}
 }
 
 var (
