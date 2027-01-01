@@ -2019,21 +2019,30 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       const parityRecovery = conceptId === 'arith.factor.even_odd' && sectionMissesRef.current > 0 && consecutive === 0
       // After 2+ consecutive misses in a section on a tracked facet, require a
       // confirming second unassisted success on that same missed facet instead
-      // of letting a simpler unrelated question advance the section.
+      // of letting a simpler unrelated question advance the section. When the
+      // recovered facet does not satisfy the section's owed contrast (such as
+      // equal-numerator fractions or one side of exact-fit vs extra-group
+      // remainders), yield the second success to secondPracticeDecision so the
+      // qualifying pair proves both recovery and discrimination.
+      const recoveryFacet = pendingRole ?? activeRetryFocusRef.current
+      const yieldsConfirmedRecoveryToOwedContrast =
+        (conceptId === 'frac.ops.compare' && entry.kpIndex === 0 && recoveryFacet === 'same_numerator') ||
+        (conceptId === 'arith.div.interpret_remainder' && entry.kpIndex === 1 && (recoveryFacet === 'exact_fit' || recoveryFacet === 'extra_group'))
       const confirmedFacetRecovery =
         family &&
         res.correct &&
         !pendingFocusedCheck &&
         !parityRecovery &&
+        !yieldsConfirmedRecoveryToOwedContrast &&
         sectionMissesRef.current >= 2 &&
         consecutive === 0 &&
-        Boolean(pendingRole ?? activeRetryFocusRef.current)
+        Boolean(recoveryFacet)
       const nextRetryFocus = family
         ? (res.correct
           ? (pendingFocusedCheck
             ? (serverRecoveryRole ?? activeRetryFocusRef.current)
             : confirmedFacetRecovery
-              ? (pendingRole ?? activeRetryFocusRef.current)
+              ? recoveryFacet
               : parityRecovery
                 ? 'parity_contrast'
                 : undefined)

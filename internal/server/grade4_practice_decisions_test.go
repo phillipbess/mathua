@@ -2140,7 +2140,6 @@ func TestGrade4PracticeDecisionRecoverySentinel(t *testing.T) {
 	t.Run("trade-count", checkTradeContrast)
 	t.Run("short-round-coverage", checkShortRoundCoverage)
 	t.Run("course-wide-assessment-recovery", checkCourseWideAssessmentRecovery)
-	t.Run("shortcut-sequence-contrasts", checkShortcutSequenceContrasts)
 	cases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
 	if len(cases) != 83 || len(g4Decisions) != len(cases) {
 		t.Fatalf("decision coverage: %d cases for %d active roles", len(cases), len(g4Decisions))

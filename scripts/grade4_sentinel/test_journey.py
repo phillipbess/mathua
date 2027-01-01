@@ -156,6 +156,7 @@ class JourneyControls(unittest.TestCase):
             for delta in [dict(error="Error"), dict(location="routes.py:exercise:1"), dict(failure_kind="browser policy"),
                           dict(live=j.LIVE[:-1]), dict(groups={}),
                           dict(groups={**good["groups"], "./internal/server": good["groups"]["./internal/server"][:-1]}),
+                          dict(groups={k: v for k, v in good["groups"].items() if k != "./internal/diagnostic"}),
                           dict(frontend={}),
                           dict(forms=2759), dict(curriculum=dict(good["curriculum"], lantern_replay=False)),
                           dict(curriculum=dict(good["curriculum"], comparisons=615)), dict(curriculum=dict(good["curriculum"], utterances=305)),
@@ -184,6 +185,24 @@ class JourneyControls(unittest.TestCase):
         with self.assertRaises(ValueError):
             j.recovery.contrast_ratio(ice, "rgba(0, 0, 0, 0)")
 
+    def test_shortcut_required_subtests_and_diagnostic_manifest(self):
+        self.assertIn("./internal/diagnostic", j.GROUPS)
+        self.assertIn("DiagnosticShortcutContrast", j.GROUPS["./internal/diagnostic"])
+        self.assertIn("ShortcutSequenceContrastsSentinel", j.GROUPS["./internal/server"])
+        parent = "TestGrade4ShortcutSequenceContrastsSentinel"
+        subs = j.REQUIRED_SUBTESTS["./internal/server"][parent]
+        pkg_full = "github.com/chuma-beep/mathua/internal/server"
+        base_events = [
+            {"Action": "pass", "Package": pkg_full, "Test": ""},
+            {"Action": "pass", "Package": pkg_full, "Test": parent},
+            *[{"Action": "pass", "Package": pkg_full, "Test": f"{parent}/{s}"} for s in subs],
+        ]
+        j.verify_tests(base_events, "./internal/server", [parent])
+        for drop in subs:
+            reduced = [e for e in base_events if e["Test"] != f"{parent}/{drop}"]
+            with self.assertRaises(ValueError):
+                j.verify_tests(reduced, "./internal/server", [parent])
+
     def test_route_inventory(self):
         expected = {"Starting Check", "Learn", "Review", "Quiz", "Timed Quiz"}
         self.assertEqual({f"{r} at {w}" for w in (390, 1280) for r in expected}, set(j.routes.STAGES))
@@ -206,7 +225,7 @@ class JourneyControls(unittest.TestCase):
         self.assertIn("phone question, guidance and Sky return", j.presentation.STAGES)
         self.assertIn("equivalent fractions and diagram scale", j.presentation.STAGES)
         self.assertIn("interrupted startup", j.presentation.STAGES)
-        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 78)
+        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 80)
         self.assertIn("PlacementAccelerationSentinel", j.GROUPS["./internal/server"])
         self.assertIn("EightProfileAdaptiveEfficiencySentinel", j.GROUPS["./internal/server"])
         self.assertIn("F8LiveTimingAndPersistentDifficultySentinel", j.GROUPS["./internal/server"])

@@ -3979,8 +3979,12 @@ func g4MatchesRetryFocus(focus string, p generator.Problem) bool {
 		return p.Facts["label"] != "" && p.Facts["label"] != "millions"
 	case "same_numerator":
 		return p.Facts["a_num"] != "" && p.Facts["a_num"] == p.Facts["b_num"] && p.Facts["a_den"] != p.Facts["b_den"]
-	case "dec_compare_contrast":
+	case "dec_compare_contrast", "dec_compare_not_longer":
 		return g4DecCompareDirectContradiction(p.Question)
+	case "dec_compare_not_shorter":
+		return g4DecCompareNotShorter(p.Question)
+	case "dec_compare_kp3_not_shorter":
+		return g4DecCompareKP3NotShorter(p.Question)
 	case "midpoint_tie":
 		if toVal, err := strconv.Atoi(p.Facts["to"]); err == nil && toVal >= 10 {
 			remVal, errR := strconv.Atoi(p.Facts["remainder"])

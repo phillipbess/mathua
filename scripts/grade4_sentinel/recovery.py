@@ -1662,6 +1662,137 @@ def _verify_two_miss_tables_recovery(page, base, db, wire, token, uid):
     page.get_by_role("button", name="Check", exact=True).click()
     expect(page.get_by_role("region", name="Lesson complete")).to_be_visible()
 
+    _n5_fraction_repeated_miss_contrast(page, base, db, wire, token, uid)
+    _n5_decimal_reverse_contrast(page, base, db, wire, token, uid)
+
+
+def _n5_fraction_repeated_miss_contrast(page, base, db, wire, token, uid):
+    """R1: repeated same_numerator misses + reload must yield to an owed direct contradiction."""
+    fcid = "frac.ops.compare"
+    frac_re = re.compile(r"\\frac\{(\d+)\}\{(\d+)\}")
+
+    def parse_fracs(q_text):
+        m = frac_re.findall(q_text)
+        require(len(m) >= 2, f"unparsed fraction compare prompt: {q_text}")
+        return int(m[0][0]), int(m[0][1]), int(m[1][0]), int(m[1][1])
+
+    def btn_for_frac(n1, d1, n2, d2, sym):
+        if sym == "=":
+            return f"{n1}/{d1} equals {n2}/{d2}"
+        return f"{n1}/{d1} is {'greater' if sym == '>' else 'less'} than {n2}/{d2}"
+
+    eq_item = wire(f"lessons/{fcid}/practice?kp_ordinal=1&count=1&focus=same_numerator&seed=91101", token)["questions"][0]
+    n1, d1, n2, d2 = parse_fracs(eq_item["question"])
+    require(n1 == n2 and d1 != d2, f"same_numerator draw was not equal-numerator: {eq_item['question']}")
+    bookmark(wire, token, fcid, 1, eq_item)
+    page.goto(base + "/learn?concept=" + fcid)
+    page.get_by_role("button", name=btn_for_frac(n1, d1, n2, d2, "="), exact=True).click()
+    with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{fcid}/practice" and
+                              parse_qs(urlsplit(r.url).query).get("focus") == ["same_numerator"]) as r_miss1:
+        page.get_by_role("button", name="Check", exact=True).click()
+    require(r_miss1.value.status == 200, "R1 first same_numerator retry refused")
+    q2 = r_miss1.value.json()["questions"][0]["question"]
+    a1, b1, a2, b2 = parse_fracs(q2)
+    page.get_by_role("button", name=btn_for_frac(a1, b1, a2, b2, "="), exact=True).click()
+    with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{fcid}/practice" and
+                              parse_qs(urlsplit(r.url).query).get("focus") == ["same_numerator"]) as r_miss2:
+        page.get_by_role("button", name="Check", exact=True).click()
+    require(r_miss2.value.status == 200, "R1 second same_numerator retry refused")
+    q3 = r_miss2.value.json()["questions"][0]["question"]
+    deadline = time.monotonic() + 5
+    while True:
+        st = wire(STATE + "?concept=" + fcid, token).get("state") or {}
+        if st.get("retry_focus") == "same_numerator" and (st.get("pending_question") or {}).get("question") == q3:
+            break
+        require(time.monotonic() < deadline, "R1 same_numerator bookmark did not persist")
+        page.wait_for_timeout(100)
+    page.reload()
+    c1, e1, c2, e2 = parse_fracs(q3)
+    require(c1 == c2 and e1 != e2, f"R1 reloaded retry was not distinct equal-numerator: {q3}")
+    sym3 = ">" if c1 * e2 > c2 * e1 else "<"
+    page.get_by_role("button", name=btn_for_frac(c1, e1, c2, e2, sym3), exact=True).click()
+    with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{fcid}/practice" and
+                              parse_qs(urlsplit(r.url).query).get("focus") == ["shortcut_contrast"]) as r_contra:
+        page.get_by_role("button", name="Check", exact=True).click()
+    require(r_contra.value.status == 200, "R1 owed shortcut_contrast fetch refused")
+    q4 = r_contra.value.json()["questions"][0]["question"]
+    p1, qd1, p2, qd2 = parse_fracs(q4)
+    lhs, rhs = p1 * qd2, p2 * qd1
+    is_direct_contra = p1 != p2 and (lhs == rhs or (p1 > p2 and lhs < rhs) or (p1 < p2 and lhs > rhs))
+    require(is_direct_contra, f"R1 post-recovery item did not directly contradict bigger-numerator rule: {q4}")
+    sym4 = "=" if lhs == rhs else (">" if lhs > rhs else "<")
+    page.get_by_role("button", name=btn_for_frac(p1, qd1, p2, qd2, sym4), exact=True).click()
+    with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{fcid}/practice" and
+                              parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["2"]) as r_s2:
+        page.get_by_role("button", name="Check", exact=True).click()
+    require(r_s2.value.status == 200, "R1 section 2 advance failed")
+    with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
+        f_rows = c.execute("select source, correct from attempts where student_id=? and concept_id=? order by id",
+                           (uid, fcid)).fetchall()
+        require(f_rows == [("practice", 0), ("practice", 0), ("practice", 1), ("practice", 1)],
+                f"R1 SQLite rows mismatch: {f_rows}")
+
+
+def _n5_decimal_reverse_contrast(page, base, db, wire, token, uid):
+    """R2: decimal KP 1 opening on shorter_larger must defeat shorter-is-larger on item 2."""
+    from playwright.sync_api import expect
+
+    dcid = "arith.dec.compare"
+    dec_re = re.compile(r"\b(\d+)\.(\d+)\b")
+
+    def dec_class_and_sym(q_text):
+        line = q_text.splitlines()[0]
+        m = dec_re.findall(line)
+        require(len(m) >= 2, f"unparsed decimal compare prompt: {q_text}")
+        al, bl = len(m[0][1]), len(m[1][1])
+        ah = int(m[0][0]) * 100 + int(m[0][1]) * (10 if al == 1 else 1)
+        bh = int(m[1][0]) * 100 + int(m[1][1]) * (10 if bl == 1 else 1)
+        sym = "=" if ah == bh else (">" if ah > bh else "<")
+        if al == bl:
+            cls = "same_len"
+        elif ah == bh:
+            cls = "trailing_eq"
+        elif (al < bl and ah > bh) or (al > bl and ah < bh):
+            cls = "shorter_larger"
+        else:
+            cls = "longer_larger"
+        return cls, sym
+
+    short_item = None
+    for seed in range(92100, 92130):
+        for q in wire(f"lessons/{dcid}/practice?kp_ordinal=1&count=3&seed={seed}", token)["questions"]:
+            if dec_class_and_sym(q["question"])[0] == "shorter_larger":
+                short_item = q
+                break
+        if short_item:
+            break
+    require(short_item is not None, "R2 shorter_larger decimal seed not found")
+    _, dsym1 = dec_class_and_sym(short_item["question"])
+    dlet1 = next(k for k, lbl in choices(short_item["question"]).items() if f"({dsym1})" in lbl)
+    bookmark(wire, token, dcid, 1, short_item)
+    page.goto(base + "/learn?concept=" + dcid)
+    expect(page.get_by_text(short_item["question"].splitlines()[0], exact=True).first).to_be_visible()
+    page.get_by_role("textbox", name="Your answer", exact=True).fill(dlet1)
+    with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{dcid}/practice" and
+                              parse_qs(urlsplit(r.url).query).get("focus") == ["shortcut_contrast"]) as r_dec:
+        page.get_by_role("button", name="Check", exact=True).click()
+    require(r_dec.value.status == 200, "R2 decimal shortcut_contrast fetch refused")
+    dq2 = r_dec.value.json()["questions"][0]["question"]
+    dcls2, dsym2 = dec_class_and_sym(dq2)
+    require(dcls2 in ("longer_larger", "trailing_eq"),
+            f"R2 decimal follow-up allowed shorter-is-larger shortcut ({dcls2}): {dq2}")
+    expect(page.get_by_text(dq2.splitlines()[0], exact=True).first).to_be_visible()
+    dlet2 = next(k for k, lbl in choices(dq2).items() if f"({dsym2})" in lbl)
+    page.get_by_role("textbox", name="Your answer", exact=True).fill(dlet2)
+    with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{dcid}/practice" and
+                              parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["2"]) as r_dec2:
+        page.get_by_role("button", name="Check", exact=True).click()
+    require(r_dec2.value.status == 200, "R2 decimal section 2 advance failed")
+    with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
+        d_rows = c.execute("select source, correct from attempts where student_id=? and concept_id=? order by id",
+                           (uid, dcid)).fetchall()
+        require(d_rows == [("practice", 1), ("practice", 1)], f"R2 SQLite rows mismatch: {d_rows}")
+
 
 def run_handoffs(browser, base, db, wire, report, password, folder):
     # Separate server lifetime keeps authLimiter hits (6 guests + 3 logins = 9) within burst 10.

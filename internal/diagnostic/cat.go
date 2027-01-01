@@ -107,6 +107,8 @@ type Session struct {
 	// lastContrastMet records whether LastProblem directly contradicted the
 	// concept's dominant shortcut rule (Grade 4 only).
 	lastContrastMet bool
+	// lastContrastTag records the shortcut class of LastProblem (Grade 4 only).
+	lastContrastTag string
 
 	// 2PL Item Response Theory latent ability and measurement precision.
 	theta float64
@@ -125,6 +127,8 @@ type Attempt struct {
 	// ContrastMet records whether the graded probe directly contradicted the
 	// concept's shortcut rule (Grade 4 only).
 	ContrastMet bool `json:"contrast_met,omitempty"`
+	// ContrastTag records the shortcut class of the graded probe (Grade 4 only).
+	ContrastTag string `json:"contrast_tag,omitempty"`
 	// BeliefSnapshot captures concept beliefs before this attempt's update
 	// so a voided "silly mistake" retry can restore exact prior state.
 	BeliefSnapshot map[string]float64
@@ -233,6 +237,7 @@ type Snapshot struct {
 	TotalAsked      int             `json:"total_asked"`
 	RetryUsed       bool            `json:"retry_used"`
 	LastContrastMet bool            `json:"last_contrast_met,omitempty"`
+	LastContrastTag string          `json:"last_contrast_tag,omitempty"`
 	Theta           float64         `json:"theta,omitempty"`
 	SE              float64         `json:"se,omitempty"`
 }
@@ -283,6 +288,7 @@ func (s *Session) Encode() ([]byte, error) {
 		TotalAsked:        s.totalAsked,
 		RetryUsed:         s.retryUsed,
 		LastContrastMet:   s.lastContrastMet,
+		LastContrastTag:   s.lastContrastTag,
 		Theta:             s.theta,
 		SE:                s.se,
 	}
@@ -343,6 +349,7 @@ func (e *Engine) Decode(data []byte) (*Session, error) {
 		totalAsked:        snap.TotalAsked,
 		retryUsed:         snap.RetryUsed,
 		lastContrastMet:   snap.LastContrastMet,
+		lastContrastTag:   snap.LastContrastTag,
 		theta:             snap.Theta,
 		se:                snap.SE,
 	}
@@ -872,17 +879,19 @@ func (e *Engine) NextQuestion(s *Session) (*generator.Problem, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	if e.registry.IsGrade4() && g4DiagnosticNeedsShortcutContrast(s, cid) {
-		prevStem := ""
-		if s.LastConceptID == cid && s.LastProblem != nil {
-			prevStem = generator.QuestionStem(s.LastProblem.Question)
-		}
-		for tries := 0; tries < 24 && (!g4DiagnosticDirectContradiction(cid, p) || (prevStem != "" && generator.QuestionStem(p.Question) == prevStem)); tries++ {
-			cand, cerr := e.registry.GenerateContext(cid, ctx)
-			if cerr != nil {
-				break
+	if e.registry.IsGrade4() {
+		if want := g4DiagnosticRequiredContrast(s, cid); want != nil {
+			prevStem := ""
+			if s.LastConceptID == cid && s.LastProblem != nil {
+				prevStem = generator.QuestionStem(s.LastProblem.Question)
 			}
-			p = cand
+			for tries := 0; tries < 24 && (!want(p) || (prevStem != "" && generator.QuestionStem(p.Question) == prevStem)); tries++ {
+				cand, cerr := e.registry.GenerateContext(cid, ctx)
+				if cerr != nil {
+					break
+				}
+				p = cand
+			}
 		}
 	}
 	// Keep the superseded pending question: a retry voids its attempt and
@@ -892,6 +901,10 @@ func (e *Engine) NextQuestion(s *Session) (*generator.Problem, string, error) {
 	s.LastConceptID = cid
 	s.LastConceptName = concept.Label
 	s.lastContrastMet = e.registry.IsGrade4() && g4DiagnosticDirectContradiction(cid, p)
+	s.lastContrastTag = ""
+	if e.registry.IsGrade4() {
+		s.lastContrastTag = g4DiagnosticContrastTag(cid, p)
+	}
 	s.retryUsed = false
 	return s.LastProblem, cid, nil
 }
@@ -991,6 +1004,10 @@ func (e *Engine) RetryServe(s *Session, conceptID string) (*generator.Problem, s
 	s.LastProblem, s.LastConceptID, s.LastConceptName = s.prevProblem, s.prevConceptID, s.prevConceptName
 	s.prevProblem, s.prevConceptID, s.prevConceptName = nil, "", ""
 	s.lastContrastMet = s.LastProblem != nil && e.registry.IsGrade4() && g4DiagnosticDirectContradiction(s.LastConceptID, *s.LastProblem)
+	s.lastContrastTag = ""
+	if s.LastProblem != nil && e.registry.IsGrade4() {
+		s.lastContrastTag = g4DiagnosticContrastTag(s.LastConceptID, *s.LastProblem)
+	}
 	s.retryUsed = true
 	return s.LastProblem, s.LastConceptID, s.LastConceptName, nil
 }
@@ -1063,6 +1080,10 @@ func (e *Engine) recordTimed(s *Session, conceptID string, correct bool, elapsed
 	for id, b := range s.beliefs {
 		snapshot[id] = b
 	}
+	attTag := ""
+	if s.LastConceptID == conceptID {
+		attTag = s.lastContrastTag
+	}
 	s.Attempts = append(s.Attempts, Attempt{
 		ConceptID:      conceptID,
 		Correct:        correct,
@@ -1071,6 +1092,7 @@ func (e *Engine) recordTimed(s *Session, conceptID string, correct bool, elapsed
 		Timestamp:      time.Now().UTC(),
 		DontKnow:       dontKnow,
 		ContrastMet:    s.LastConceptID == conceptID && s.lastContrastMet,
+		ContrastTag:    attTag,
 		BeliefSnapshot: snapshot,
 	})
 	s.totalCount[conceptID]++

@@ -278,7 +278,49 @@ func TestGrade4DiagnosticShortcutContrast(t *testing.T) {
 	if _, _, _, err := engRetry.RetryServe(sRetry, "frac.ops.compare"); err != nil {
 		t.Fatalf("RetryServe failed: %v", err)
 	}
-	if !sRetry.lastContrastMet {
-		t.Fatal("RetryServe did not restore lastContrastMet for retried direct contradiction")
+	if !sRetry.lastContrastMet || sRetry.lastContrastTag != "direct_contra" {
+		t.Fatalf("RetryServe did not restore contrast metadata: met=%v tag=%q", sRetry.lastContrastMet, sRetry.lastContrastTag)
+	}
+	checkDiagDecBidirectionalContrast(t)
+}
+
+func checkDiagDecBidirectionalContrast(t *testing.T) {
+	t.Helper()
+	// Bidirectional decimal comparison placement across restart: after a
+	// shorter_larger probe (0.6 > 0.56), probe 2 skips another shorter_larger
+	// (0.41 < 0.5) and serves longer_larger (0.77 > 0.7).
+	dDec, err := concepts.Build([]concepts.Concept{
+		{ID: "arith.dec.compare", Label: "Compare decimals", Domain: "arithmetic", Subdomain: "decimals", MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 10}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decShort1 := generator.Problem{Question: "Compare 0.6 and 0.56. Choose >, < or =.", Answer: "greater than (>)"}
+	decShort2 := generator.Problem{Question: "Compare 0.41 and 0.5. Choose >, < or =.", Answer: "less than (<)"}
+	decLong := generator.Problem{Question: "Compare 0.77 and 0.7. Choose >, < or =.", Answer: "greater than (>)"}
+	regDec := generator.NewRegistry()
+	regDec.SetGrade4(true)
+	if err := regDec.Register("arith.dec.compare", &scriptedCompareGen{seq: []generator.Problem{decShort1, decShort2, decLong}}); err != nil {
+		t.Fatal(err)
+	}
+	engDec := NewEngine(dDec, regDec)
+	sDec := engDec.StartWithPathFocus(dDec.Order(), []string{"arith.dec.compare"})
+	sDec.ID = "g4-dec-bidir"
+	dp1, _, err := engDec.NextQuestion(sDec)
+	if err != nil || dp1.Question != decShort1.Question {
+		t.Fatalf("dec probe 1 = %v (%v), want decShort1", dp1, err)
+	}
+	engDec.RecordAnswer(sDec, "arith.dec.compare", true, true)
+	decSnap, err := sDec.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sDec, err = engDec.Decode(decSnap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dp2, _, err := engDec.NextQuestion(sDec)
+	if err != nil || dp2.Question != decLong.Question {
+		t.Fatalf("dec probe 2 = %q (%v), want longer_larger %q", dp2.Question, err, decLong.Question)
 	}
 }

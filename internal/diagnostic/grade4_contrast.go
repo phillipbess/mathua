@@ -13,6 +13,62 @@ var (
 	g4DiagDecRe  = regexp.MustCompile(`\b(\d+)\.(\d+)\b`)
 )
 
+func g4DiagDecClass(p generator.Problem) string {
+	stem := generator.QuestionStem(p.Question)
+	if nl := strings.IndexByte(stem, '\n'); nl >= 0 {
+		stem = stem[:nl]
+	}
+	m := g4DiagDecRe.FindAllStringSubmatch(stem, 2)
+	if len(m) < 2 {
+		return ""
+	}
+	toH := func(wStr, fStr string) (int, int, bool) {
+		w, errW := strconv.Atoi(wStr)
+		if errW != nil || len(fStr) == 0 || len(fStr) > 2 {
+			return 0, 0, false
+		}
+		f, errF := strconv.Atoi(fStr)
+		if errF != nil {
+			return 0, 0, false
+		}
+		if len(fStr) == 1 {
+			f *= 10
+		}
+		return len(fStr), w*100 + f, true
+	}
+	aLen, aH, okA := toH(m[0][1], m[0][2])
+	bLen, bH, okB := toH(m[1][1], m[1][2])
+	if !okA || !okB {
+		return ""
+	}
+	if aLen == bLen {
+		return "same_len"
+	}
+	if aH == bH {
+		return "trailing_eq"
+	}
+	if (aLen < bLen && aH > bH) || (aLen > bLen && aH < bH) {
+		return "shorter_larger"
+	}
+	return "longer_larger"
+}
+
+// g4DiagnosticContrastTag classifies a Grade 4 diagnostic probe for shortcut
+// contrast tracking across probes, restarts and retries.
+func g4DiagnosticContrastTag(conceptID string, p generator.Problem) string {
+	switch conceptID {
+	case "frac.ops.compare":
+		if g4DiagnosticDirectContradiction(conceptID, p) {
+			return "direct_contra"
+		}
+		return ""
+	case "arith.dec.compare":
+		return g4DiagDecClass(p)
+	default:
+		return ""
+	}
+}
+
 // g4DiagnosticDirectContradiction reports whether a Grade 4 diagnostic probe
 // directly contradicts the dominant misconception shortcut for the concept
 // (bigger-numerator rule on frac.ops.compare; longer-decimal rule on
@@ -31,37 +87,8 @@ func g4DiagnosticDirectContradiction(conceptID string, p generator.Problem) bool
 		}
 		return (n1 > n2 && lhs < rhs) || (n1 < n2 && lhs > rhs)
 	case "arith.dec.compare":
-		stem := generator.QuestionStem(p.Question)
-		if nl := strings.IndexByte(stem, '\n'); nl >= 0 {
-			stem = stem[:nl]
-		}
-		m := g4DiagDecRe.FindAllStringSubmatch(stem, 2)
-		if len(m) < 2 {
-			return false
-		}
-		toH := func(wStr, fStr string) (int, int, bool) {
-			w, errW := strconv.Atoi(wStr)
-			if errW != nil || len(fStr) == 0 || len(fStr) > 2 {
-				return 0, 0, false
-			}
-			f, errF := strconv.Atoi(fStr)
-			if errF != nil {
-				return 0, 0, false
-			}
-			if len(fStr) == 1 {
-				f *= 10
-			}
-			return len(fStr), w*100 + f, true
-		}
-		aLen, aH, okA := toH(m[0][1], m[0][2])
-		bLen, bH, okB := toH(m[1][1], m[1][2])
-		if !okA || !okB || aLen == bLen {
-			return false
-		}
-		if aH == bH {
-			return true
-		}
-		return (aLen < bLen && aH > bH) || (aLen > bLen && aH < bH)
+		c := g4DiagDecClass(p)
+		return c == "shorter_larger" || c == "trailing_eq"
 	default:
 		return false
 	}
@@ -91,20 +118,58 @@ func g4DiagParseFrac(p generator.Problem) (int, int, int, int, bool) {
 	return n1, d1, n2, d2, true
 }
 
-func g4DiagnosticNeedsShortcutContrast(s *Session, cid string) bool {
-	if cid != "frac.ops.compare" && cid != "arith.dec.compare" {
-		return false
-	}
-	if s.upperChallenges[cid] {
-		return true
-	}
-	if s.probeCounts[cid] < 2 {
-		return false
-	}
-	for _, att := range s.Attempts {
-		if att.ConceptID == cid && att.ContrastMet {
-			return false
+// g4DiagnosticRequiredContrast returns the contrast predicate needed for the
+// next Grade 4 diagnostic probe, or nil when no constraint applies.
+func g4DiagnosticRequiredContrast(s *Session, cid string) func(generator.Problem) bool {
+	switch cid {
+	case "frac.ops.compare":
+		if s.upperChallenges[cid] {
+			return func(p generator.Problem) bool { return g4DiagnosticDirectContradiction(cid, p) }
 		}
+		if s.probeCounts[cid] < 2 {
+			return nil
+		}
+		for _, att := range s.Attempts {
+			if att.ConceptID == cid && att.ContrastMet {
+				return nil
+			}
+		}
+		return func(p generator.Problem) bool { return g4DiagnosticDirectContradiction(cid, p) }
+	case "arith.dec.compare":
+		if s.upperChallenges[cid] && s.probeCounts[cid] < 2 {
+			return func(p generator.Problem) bool { return g4DiagnosticDirectContradiction(cid, p) }
+		}
+		if s.probeCounts[cid] < 2 {
+			return nil
+		}
+		var sawShorter, sawLonger bool
+		for _, att := range s.Attempts {
+			if att.ConceptID != cid {
+				continue
+			}
+			switch att.ContrastTag {
+			case "trailing_eq":
+				return nil
+			case "shorter_larger":
+				sawShorter = true
+			case "longer_larger":
+				sawLonger = true
+			}
+		}
+		if sawShorter && sawLonger {
+			return nil
+		}
+		if sawShorter {
+			return func(p generator.Problem) bool {
+				c := g4DiagDecClass(p)
+				return c == "longer_larger" || c == "trailing_eq"
+			}
+		}
+		return func(p generator.Problem) bool {
+			c := g4DiagDecClass(p)
+			return c == "shorter_larger" || c == "trailing_eq"
+		}
+	default:
+		return nil
 	}
-	return true
 }

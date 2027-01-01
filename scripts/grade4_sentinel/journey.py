@@ -71,6 +71,7 @@ def verify_curriculum(result):
 # a single assertion. Each Go group also checks more than its short name implies.
 GROUPS = {
     "./cmd/mathua": ["FamilyRestartGuestSentinel"],
+    "./internal/diagnostic": ["DiagnosticShortcutContrast"],
     "./internal/generator/arithmetic": ["CountOnOrderAndDoubles"],
     "./internal/generator/fractions": ["CompareDistinctReasoning", "CompareExplanationAndWholeSizeIntegrity"],
     "./internal/generator/geometry": ["SymmetryCountPool", "LineRelationshipChoices", "AngleChangePool"],
@@ -86,7 +87,7 @@ GROUPS = {
     "./internal/server": [
         "CooledLessonBookmarkYieldsToScheduledAlternative", "ElapsedPredictionMatchesTimeline",
         "FourDigitKP4RoundingConsistency", "LessonStateRecoverySupportAndRegroupFocus",
-        "PracticeDecisionRecoverySentinel", "RemainderContrastSentinel",
+        "PracticeDecisionRecoverySentinel", "RemainderContrastSentinel", "ShortcutSequenceContrastsSentinel",
         "GraphSkillDemandAndRecoverySentinel", "PlacementLevels", "PlacementAccelerationSentinel",
         "EightProfileAdaptiveEfficiencySentinel", "F8LiveTimingAndPersistentDifficultySentinel",
         "ParentGuidanceMatchesLiveResumeAndPlacementReconciliation", "ExperienceSprintParentInsightAndReviewCap",
@@ -123,15 +124,40 @@ def require(ok, message):
         raise ValueError(message)
 
 
+REQUIRED_SUBTESTS = {
+    "./internal/server": {
+        "TestGrade4ShortcutSequenceContrastsSentinel": [
+            "frac-compare-oracle-and-batches",
+            "frac-compare-reload-and-miss",
+            "sibling-sequence-contrasts",
+            "direct-placement-shortcut-contrast",
+            "flag-off-parity",
+        ],
+    },
+}
+
+
 def verify_tests(events, pkg, names):
     passed = []
+    passed_sub = {}
     for e in events:
         if e.get("Action") in ("skip", "fail", "build-fail"):
             raise ValueError(f"{pkg}: {e['Action']} {e.get('Test', '')}")
-        if e.get("Action") == "pass" and "/" not in e.get("Test", ""):
-            require(e.get("Package", "").endswith(pkg[1:]), "wrong test package")
-            passed.append(e.get("Test", ""))
+        if e.get("Action") == "pass":
+            test_name = e.get("Test", "")
+            if "/" not in test_name:
+                require(e.get("Package", "").endswith(pkg[1:]), "wrong test package")
+                passed.append(test_name)
+            else:
+                require(e.get("Package", "").endswith(pkg[1:]), "wrong test package")
+                parent, sub = test_name.split("/", 1)
+                if "/" not in sub:
+                    passed_sub.setdefault(parent, set()).add(sub)
     require(sorted(passed) == sorted(["", *names]), f"{pkg}: missing or duplicate test result")
+    for parent, required in REQUIRED_SUBTESTS.get(pkg, {}).items():
+        if parent in names:
+            missing = [s for s in required if s not in passed_sub.get(parent, set())]
+            require(not missing, f"{pkg}: {parent} missing required subtests {missing}")
 
 
 def course_scan(lines, seed):

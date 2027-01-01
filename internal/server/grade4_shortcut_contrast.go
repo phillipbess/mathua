@@ -92,18 +92,49 @@ func g4ParseDecCompare(question string) (aLen, bLen, aH, bH int, ok bool) {
 	return al, bl, ah, bh, true
 }
 
+// g4DecCompareClass classifies a decimal comparison by relative fractional
+// digit length and value using exact integer hundredths:
+// "trailing_eq" (unequal lengths, equal values), "shorter_larger",
+// "longer_larger", "same_len" or "".
+func g4DecCompareClass(question string) string {
+	aLen, bLen, aH, bH, ok := g4ParseDecCompare(question)
+	if !ok {
+		return ""
+	}
+	if aLen == bLen {
+		return "same_len"
+	}
+	if aH == bH {
+		return "trailing_eq"
+	}
+	if (aLen < bLen && aH > bH) || (aLen > bLen && aH < bH) {
+		return "shorter_larger"
+	}
+	return "longer_larger"
+}
+
 // g4DecCompareDirectContradiction reports whether a decimal comparison directly
 // contradicts "more digits after the decimal point means larger" (shorter
 // decimal is larger or trailing-zero equality).
 func g4DecCompareDirectContradiction(question string) bool {
-	aLen, bLen, aH, bH, ok := g4ParseDecCompare(question)
-	if !ok || aLen == bLen {
-		return false
-	}
-	if aH == bH {
-		return true
-	}
-	return (aLen < bLen && aH > bH) || (aLen > bLen && aH < bH)
+	c := g4DecCompareClass(question)
+	return c == "shorter_larger" || c == "trailing_eq"
+}
+
+// g4DecCompareNotShorter reports whether a decimal comparison directly
+// contradicts "fewer digits after the decimal point means larger" (longer
+// decimal is larger or trailing-zero equality).
+func g4DecCompareNotShorter(question string) bool {
+	c := g4DecCompareClass(question)
+	return c == "longer_larger" || c == "trailing_eq"
+}
+
+// g4DecCompareKP3NotShorter matches KP 3 items that defeat "shorter is larger"
+// while preserving whole-number place-value comparisons (longer_larger,
+// trailing_eq or same_len whole-number-differs items).
+func g4DecCompareKP3NotShorter(question string) bool {
+	c := g4DecCompareClass(question)
+	return c == "longer_larger" || c == "trailing_eq" || c == "same_len"
 }
 
 // g4FracBenchmarkDirectContradiction reports whether a benchmark-1/2 prompt
@@ -187,8 +218,20 @@ func g4SequenceContrastFocus(concept string, kp int, question string, facts map[
 			return "frac_compare_contrast"
 		}
 	case "arith.dec.compare":
-		if kp >= 1 && kp <= 3 && !g4DecCompareDirectContradiction(question) {
-			return "dec_compare_contrast"
+		switch g4DecCompareClass(question) {
+		case "trailing_eq":
+			return ""
+		case "longer_larger", "same_len":
+			if kp >= 1 && kp <= 3 {
+				return "dec_compare_not_longer"
+			}
+		case "shorter_larger":
+			if kp == 1 || kp == 2 {
+				return "dec_compare_not_shorter"
+			}
+			if kp == 3 {
+				return "dec_compare_kp3_not_shorter"
+			}
 		}
 	case "frac.ops.benchmark":
 		if kp == 1 && !g4FracBenchmarkDirectContradiction(question, facts) {

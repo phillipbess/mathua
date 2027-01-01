@@ -120,7 +120,23 @@ func indepClassifyDecCompare(q string) (string, string, bool) {
 	return "longer_larger", sign, true
 }
 
-func checkShortcutSequenceContrasts(t *testing.T) {
+func indepDecPairDefeatsBothLengthRules(q0, q1 string) bool {
+	c0, _, ok0 := indepClassifyDecCompare(q0)
+	c1, _, ok1 := indepClassifyDecCompare(q1)
+	if !ok0 || !ok1 {
+		return false
+	}
+	if c0 == "trailing_eq" || c1 == "trailing_eq" {
+		return true
+	}
+	// Longer-is-larger fails when at least one item is shorter_larger;
+	// shorter-is-larger fails when at least one item is longer_larger or same_len.
+	defeatsLonger := c0 == "shorter_larger" || c1 == "shorter_larger"
+	defeatsShorter := c0 == "longer_larger" || c1 == "longer_larger" || c0 == "same_len" || c1 == "same_len"
+	return defeatsLonger && defeatsShorter
+}
+
+func TestGrade4ShortcutSequenceContrastsSentinel(t *testing.T) {
 	t.Run("frac-compare-oracle-and-batches", checkFracCompareSequenceSentinel)
 	t.Run("frac-compare-reload-and-miss", checkFracCompareReloadAndMissSentinel)
 	t.Run("sibling-sequence-contrasts", checkSiblingShortcutContrastsSentinel)
@@ -291,24 +307,11 @@ func checkFracCompareReloadAndMissSentinel(t *testing.T) {
 	}
 
 	// 4. Cross-KP guard: a KP 2 compare_reason attempt must not trigger KP 1 contrast,
-	// and an unresolved assessment miss on KP 1 must still report practice_recovery_focus
-	// when a non-contradicting KP 1 practice item is answered correctly.
+	// and non-contradicting KP 1 prompts must still resolve to KP 1 in g4AssessmentRoleAndKP.
 	whoKP2 := decisionLearner(t, h, topic)
 	recordPractice(whoKP2, `On the same whole, which statement gives a valid reason comparing \(\frac{3}{4}\) and \(\frac{5}{8}\)?`, "A", true)
 	if got := h.app.shortcutPracticeFollowUp(whoKP2.ID, topic, 1); got != "" {
 		t.Fatalf("KP 2 compare_reason leaked into KP 1 shortcut follow-up: %q", got)
-	}
-	whoAssess := decisionLearner(t, h, topic)
-	sessA, err := h.db.CreateSession(whoAssess.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
-		SessionID: sessA.ID, StudentID: whoAssess.ID, ConceptID: topic, Source: "quiz",
-		Question: contraQ, Answer: "<", Expected: ">", Correct: false,
-		Timestamp: time.Now().Add(-2 * time.Minute),
-	}); err != nil {
-		t.Fatal(err)
 	}
 	agreeQ := `Compare: \(\frac{5}{8} \_\_ \frac{3}{5}\) (enter <, = or >)`
 	if r, kp := g4AssessmentRoleAndKP(topic, agreeQ, ">"); r != "" || kp != 1 {
@@ -328,14 +331,28 @@ func checkFracCompareReloadAndMissSentinel(t *testing.T) {
 	}
 }
 
-func checkSiblingShortcutContrastsSentinel(t *testing.T) {
-	h, _ := durableFixture(t, true)
-
-	// 1. arith.dec.compare KP 1, 2, 3: 0% longer-decimal escape, varied <, >, =.
+func checkDecCompareSequenceSentinel(t *testing.T, h *restartHost) {
+	t.Helper()
+	// Fail-first controls: independent decimal oracle rejects both length-rule escapes
+	// (including reproduced 0.6 > 0.56 + 0.41 < 0.5) and accepts trailing ties and
+	// opposite-length winners.
+	if indepDecPairDefeatsBothLengthRules("Compare 0.6 and 0.56.", "Compare 0.41 and 0.5.") {
+		t.Fatal("independent decimal oracle failed to reject reproduced shorter-wins pair 0.6>0.56 + 0.41<0.5")
+	}
+	if indepDecPairDefeatsBothLengthRules("Compare 0.77 and 0.7.", "Compare 0.8 and 0.84.") {
+		t.Fatal("independent decimal oracle failed to reject longer-wins pair 0.77>0.7 + 0.8<0.84")
+	}
+	if !indepDecPairDefeatsBothLengthRules("Compare 0.6 and 0.56.", "Compare 0.5 and 0.50.") {
+		t.Fatal("independent decimal oracle rejected valid trailing-zero tie contrast")
+	}
+	if !indepDecPairDefeatsBothLengthRules("Compare 0.6 and 0.56.", "Compare 0.8 and 0.84.") {
+		t.Fatal("independent decimal oracle rejected valid opposite-length winners contrast")
+	}
 	whoDec := decisionLearner(t, h, "arith.dec.compare")
 	for _, kp := range []int{1, 2, 3} {
 		decSigns := map[string]int{}
-		for i := 0; i < 40; i++ {
+		sameSign, diffSign := 0, 0
+		for i := 0; i < 80; i++ {
 			path := fmt.Sprintf("/api/lessons/arith.dec.compare/practice?count=2&kp_ordinal=%d&difficulty=0.4&seed=%d", kp, 61000+i*31)
 			qs := decisionPractice(t, h, whoDec, path)
 			c0, s0, ok0 := indepClassifyDecCompare(qs[0])
@@ -343,20 +360,55 @@ func checkSiblingShortcutContrastsSentinel(t *testing.T) {
 			if !ok0 || !ok1 {
 				t.Fatalf("dec.compare KP %d unparsed: %q | %q", kp, qs[0], qs[1])
 			}
-			isC := func(c string) bool { return c == "shorter_larger" || c == "trailing_eq" }
-			if !isC(c0) && !isC(c1) {
-				t.Fatalf("dec.compare KP %d seed %d escaped longer-decimal rule: %q + %q", kp, 61000+i*31, qs[0], qs[1])
+			if !indepDecPairDefeatsBothLengthRules(qs[0], qs[1]) {
+				t.Fatalf("dec.compare KP %d seed %d escaped a strict length rule: %q (%s) + %q (%s)", kp, 61000+i*31, qs[0], c0, qs[1], c1)
 			}
-			if isC(c1) {
-				decSigns[s1]++
-			} else if isC(c0) {
-				decSigns[s0]++
+			decSigns[s1]++
+			if c0 == "shorter_larger" || c0 == "longer_larger" {
+				if s0 == s1 {
+					sameSign++
+				} else {
+					diffSign++
+				}
 			}
 		}
 		if decSigns["<"] == 0 || decSigns[">"] == 0 || decSigns["="] == 0 {
-			t.Fatalf("dec.compare KP %d lacked <, > and = variety: %v", kp, decSigns)
+			t.Fatalf("dec.compare KP %d item 1 lacked <, > and = variety: %v", kp, decSigns)
+		}
+		if sameSign == 0 || diffSign == 0 {
+			t.Fatalf("dec.compare KP %d showed fixed-sign bias: same=%d diff=%d", kp, sameSign, diffSign)
 		}
 	}
+	whoDecShort := decisionLearner(t, h, "arith.dec.compare")
+	sessDS, err := h.db.CreateSession(whoDecShort.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shortQ := "Compare 0.6 and 0.56. Choose >, < or =."
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sessDS.ID, StudentID: whoDecShort.ID, ConceptID: "arith.dec.compare", Source: "practice",
+		Question: shortQ, Answer: "greater than (>)", Expected: "greater than (>)", Correct: true,
+		Timestamp: time.Now().Add(-time.Second),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	shortFollowSigns := map[string]int{}
+	for i := 0; i < 24; i++ {
+		qs := decisionPractice(t, h, whoDecShort, fmt.Sprintf("/api/lessons/arith.dec.compare/practice?count=1&kp_ordinal=1&difficulty=0.4&focus=shortcut_contrast&seed=%d&exclude=%s", 66000+i*17, url.QueryEscape(shortQ)))
+		c, s, ok := indepClassifyDecCompare(qs[0])
+		if !ok || (c != "longer_larger" && c != "trailing_eq") {
+			t.Fatalf("after shorter_larger, shortcut_contrast served %q (%s)", qs[0], c)
+		}
+		shortFollowSigns[s]++
+	}
+	if shortFollowSigns["<"] == 0 || shortFollowSigns[">"] == 0 {
+		t.Fatalf("after shorter_larger, shortcut_contrast lacked < and > variety: %v", shortFollowSigns)
+	}
+}
+
+func checkSiblingShortcutContrastsSentinel(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	checkDecCompareSequenceSentinel(t, h)
 
 	// 2. frac.ops.benchmark KP 1: 0% "numerator > 1 means > 1/2" escape.
 	whoBench := decisionLearner(t, h, "frac.ops.benchmark")
@@ -465,17 +517,11 @@ func checkDirectPlacementShortcutContrast(t *testing.T) {
 				t.Fatal(err)
 			}
 			targetProbes := 0
-			hadContra := false
+			var targetQuestions []string
 			for !resp.Done && targetProbes < 4 {
 				if resp.ConceptID == cid {
 					targetProbes++
-					if cid == "frac.ops.compare" {
-						if c, _, ok := indepClassifyFracCompare(resp.Question); ok && (c == "reversal" || c == "unequal_eq") {
-							hadContra = true
-						}
-					} else if c, _, ok := indepClassifyDecCompare(resp.Question); ok && (c == "shorter_larger" || c == "trailing_eq") {
-						hadContra = true
-					}
+					targetQuestions = append(targetQuestions, resp.Question)
 				}
 				sess := h.app.loadDiagnosticSession(resp.SessionID)
 				if sess == nil || sess.LastProblem == nil {
@@ -509,8 +555,23 @@ func checkDirectPlacementShortcutContrast(t *testing.T) {
 			if targetProbes == 0 {
 				t.Fatalf("targeted diagnostic for %s never probed target", cid)
 			}
-			if !hadContra {
-				t.Fatalf("targeted diagnostic for %s run %d cleared after %d probes with zero direct contradiction", cid, run, targetProbes)
+			if cid == "frac.ops.compare" {
+				hadContra := false
+				for _, q := range targetQuestions {
+					if c, _, ok := indepClassifyFracCompare(q); ok && (c == "reversal" || c == "unequal_eq") {
+						hadContra = true
+					}
+				}
+				if !hadContra {
+					t.Fatalf("targeted diagnostic for %s run %d cleared with zero direct contradiction: %v", cid, run, targetQuestions)
+				}
+			} else if len(targetQuestions) == 1 {
+				c, _, ok := indepClassifyDecCompare(targetQuestions[0])
+				if !ok || (c != "shorter_larger" && c != "trailing_eq") {
+					t.Fatalf("targeted diagnostic for %s run %d single probe failed direct contrast: %v", cid, run, targetQuestions)
+				}
+			} else if !indepDecPairDefeatsBothLengthRules(targetQuestions[0], targetQuestions[1]) {
+				t.Fatalf("targeted diagnostic for %s run %d failed bidirectional decimal contrast: %v", cid, run, targetQuestions)
 			}
 		}
 	}
