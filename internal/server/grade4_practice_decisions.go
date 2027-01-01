@@ -44,9 +44,11 @@ var g4Decisions = map[string]g4DecisionSection{
 	"div_grouping_calc":                {"arith.div.concept", 2},
 	"frac_parts_numerator":             {"frac.basics.parts", 1},
 	"frac_parts_denominator":           {"frac.basics.parts", 1},
+	"frac_compare_contrast":            {"frac.ops.compare", 1},
 	"compare_reason":                   {"frac.ops.compare", 2},
 	"whole_size":                       {"frac.ops.compare", 2},
 	"whole_unknown":                    {"frac.ops.compare", 2},
+	"frac_benchmark_contrast":          {"frac.ops.benchmark", 1},
 	"turn_fixed":                       {"geo.basic.angles", 2},
 	"turn_wider":                       {"geo.basic.angles", 2},
 	"turn_closer":                      {"geo.basic.angles", 2},
@@ -213,11 +215,21 @@ func g4PracticeDecision(concept string, kp int, p generator.Problem) string {
 			}
 		}
 	case "frac.ops.compare":
-		role = p.Facts["kind"]
-		// A calculation with known wholes cannot be repaired by saying
-		// there isn't enough information, or vice versa.
-		if role == "whole_size" && p.Facts["outcome"] == "unknown" {
-			role = "whole_unknown"
+		if kp == 1 {
+			if g4FracCompareDirectContradiction(p.Question, p.Facts) {
+				role = "frac_compare_contrast"
+			}
+		} else {
+			role = p.Facts["kind"]
+			// A calculation with known wholes cannot be repaired by saying
+			// there isn't enough information, or vice versa.
+			if role == "whole_size" && p.Facts["outcome"] == "unknown" {
+				role = "whole_unknown"
+			}
+		}
+	case "frac.ops.benchmark":
+		if kp == 1 && g4FracBenchmarkDirectContradiction(p.Question, p.Facts) {
+			role = "frac_benchmark_contrast"
 		}
 	case "arith.time.elapsed":
 		role = p.Facts["unknown"]

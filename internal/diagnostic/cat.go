@@ -104,6 +104,9 @@ type Session struct {
 	// retryUsed marks that the pending question's "silly mistake" retry was
 	// consumed; reset whenever NextQuestion serves a new problem.
 	retryUsed bool
+	// lastContrastMet records whether LastProblem directly contradicted the
+	// concept's dominant shortcut rule (Grade 4 only).
+	lastContrastMet bool
 
 	// 2PL Item Response Theory latent ability and measurement precision.
 	theta float64
@@ -119,6 +122,9 @@ type Attempt struct {
 	// DontKnow marks an admitted unknown ("I don't know" button): clean
 	// negative evidence, as opposed to a failed attempt which may be a slip.
 	DontKnow bool
+	// ContrastMet records whether the graded probe directly contradicted the
+	// concept's shortcut rule (Grade 4 only).
+	ContrastMet bool `json:"contrast_met,omitempty"`
 	// BeliefSnapshot captures concept beliefs before this attempt's update
 	// so a voided "silly mistake" retry can restore exact prior state.
 	BeliefSnapshot map[string]float64
@@ -225,9 +231,10 @@ type Snapshot struct {
 	UpperExpanded   bool            `json:"upper_expanded,omitempty"`
 	UpperChallenges map[string]bool `json:"upper_challenges,omitempty"`
 	TotalAsked      int             `json:"total_asked"`
-	RetryUsed    bool            `json:"retry_used"`
-	Theta        float64         `json:"theta,omitempty"`
-	SE           float64         `json:"se,omitempty"`
+	RetryUsed       bool            `json:"retry_used"`
+	LastContrastMet bool            `json:"last_contrast_met,omitempty"`
+	Theta           float64         `json:"theta,omitempty"`
+	SE              float64         `json:"se,omitempty"`
 }
 
 // Encode renders the session for storage. The lock is held across marshaling,
@@ -275,6 +282,7 @@ func (s *Session) Encode() ([]byte, error) {
 		UpperChallenges:   s.upperChallenges,
 		TotalAsked:        s.totalAsked,
 		RetryUsed:         s.retryUsed,
+		LastContrastMet:   s.lastContrastMet,
 		Theta:             s.theta,
 		SE:                s.se,
 	}
@@ -334,6 +342,7 @@ func (e *Engine) Decode(data []byte) (*Session, error) {
 		supplementalCount: orZeroInt(snap.SupplementalCount),
 		totalAsked:        snap.TotalAsked,
 		retryUsed:         snap.RetryUsed,
+		lastContrastMet:   snap.LastContrastMet,
 		theta:             snap.Theta,
 		se:                snap.SE,
 	}
@@ -863,12 +872,26 @@ func (e *Engine) NextQuestion(s *Session) (*generator.Problem, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	if e.registry.IsGrade4() && g4DiagnosticNeedsShortcutContrast(s, cid) {
+		prevStem := ""
+		if s.LastConceptID == cid && s.LastProblem != nil {
+			prevStem = generator.QuestionStem(s.LastProblem.Question)
+		}
+		for tries := 0; tries < 24 && (!g4DiagnosticDirectContradiction(cid, p) || (prevStem != "" && generator.QuestionStem(p.Question) == prevStem)); tries++ {
+			cand, cerr := e.registry.GenerateContext(cid, ctx)
+			if cerr != nil {
+				break
+			}
+			p = cand
+		}
+	}
 	// Keep the superseded pending question: a retry voids its attempt and
 	// takes the student back to it (responses always stage the next one).
 	s.prevProblem, s.prevConceptID, s.prevConceptName = s.LastProblem, s.LastConceptID, s.LastConceptName
 	s.LastProblem = &p
 	s.LastConceptID = cid
 	s.LastConceptName = concept.Label
+	s.lastContrastMet = e.registry.IsGrade4() && g4DiagnosticDirectContradiction(cid, p)
 	s.retryUsed = false
 	return s.LastProblem, cid, nil
 }
@@ -967,6 +990,7 @@ func (e *Engine) RetryServe(s *Session, conceptID string) (*generator.Problem, s
 	}
 	s.LastProblem, s.LastConceptID, s.LastConceptName = s.prevProblem, s.prevConceptID, s.prevConceptName
 	s.prevProblem, s.prevConceptID, s.prevConceptName = nil, "", ""
+	s.lastContrastMet = s.LastProblem != nil && e.registry.IsGrade4() && g4DiagnosticDirectContradiction(s.LastConceptID, *s.LastProblem)
 	s.retryUsed = true
 	return s.LastProblem, s.LastConceptID, s.LastConceptName, nil
 }
@@ -1046,6 +1070,7 @@ func (e *Engine) recordTimed(s *Session, conceptID string, correct bool, elapsed
 		ElapsedSeconds: elapsed,
 		Timestamp:      time.Now().UTC(),
 		DontKnow:       dontKnow,
+		ContrastMet:    s.LastConceptID == conceptID && s.lastContrastMet,
 		BeliefSnapshot: snapshot,
 	})
 	s.totalCount[conceptID]++

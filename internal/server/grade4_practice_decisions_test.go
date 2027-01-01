@@ -221,6 +221,8 @@ var arithmeticDecisions = []practiceDecisionCase{
 	{"arith.div.concept", 2, "div_grouping_calc", "lights in each row\\. How many rows"},
 	{"frac.basics.parts", 1, "frac_parts_numerator", "what is the numerator\\?"},
 	{"frac.basics.parts", 1, "frac_parts_denominator", "what is the denominator\\?"},
+	{"frac.ops.compare", 1, "frac_compare_contrast", `\\frac\{[0-9]+\}\{[0-9]+\}`},
+	{"frac.ops.benchmark", 1, "frac_benchmark_contrast", `\\frac\{[0-9]+\}\{[0-9]+\}`},
 	{"arith.order_ops.basic", 1, "precedence", `^Evaluate: [0-9]+ [+-] [0-9]+ x [0-9]+`},
 	{"frac.ops.compare", 2, "compare_reason", "which statement gives a valid reason comparing"},
 	{"frac.ops.compare", 2, "whole_size", "\\bWho "},
@@ -2138,8 +2140,9 @@ func TestGrade4PracticeDecisionRecoverySentinel(t *testing.T) {
 	t.Run("trade-count", checkTradeContrast)
 	t.Run("short-round-coverage", checkShortRoundCoverage)
 	t.Run("course-wide-assessment-recovery", checkCourseWideAssessmentRecovery)
+	t.Run("shortcut-sequence-contrasts", checkShortcutSequenceContrasts)
 	cases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
-	if len(cases) != 81 || len(g4Decisions) != len(cases) {
+	if len(cases) != 83 || len(g4Decisions) != len(cases) {
 		t.Fatalf("decision coverage: %d cases for %d active roles", len(cases), len(g4Decisions))
 	}
 	seen := make(map[string]bool)

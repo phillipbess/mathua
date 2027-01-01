@@ -177,3 +177,108 @@ func TestGrade4CappedMultiGoalPlacementFocus(t *testing.T) {
 		t.Fatalf("uncapped multi-goal PlacementGoal = %q, want empty", gen.ctx.PlacementGoal)
 	}
 }
+
+type scriptedCompareGen struct {
+	seq []generator.Problem
+	idx int
+}
+
+func (g *scriptedCompareGen) Generate(_ generator.GeneratorContext) generator.Problem {
+	p := g.seq[g.idx%len(g.seq)]
+	g.idx++
+	return p
+}
+
+func TestGrade4DiagnosticShortcutContrast(t *testing.T) {
+	d, err := concepts.Build([]concepts.Concept{
+		{ID: "frac.ops.compare", Label: "Compare fractions", Domain: "fractions", Subdomain: "ops", MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 10}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agree1 := generator.Problem{Question: `Compare: $\frac{3}{4} \_\_ \frac{1}{2}$`, Answer: ">"}
+	agree2 := generator.Problem{Question: `Compare: $\frac{5}{6} \_\_ \frac{1}{4}$`, Answer: ">"}
+	eqNum := generator.Problem{Question: `Compare: $\frac{3}{4} \_\_ \frac{3}{8}$`, Answer: ">"}
+	contra := generator.Problem{Question: `Compare: $\frac{3}{5} \_\_ \frac{4}{8}$`, Answer: ">"}
+
+	// 1. Grade 4 2-probe direct placement: probe 1 agrees, probe 2 must skip
+	// favorable and equal-numerator draws to serve a direct contradiction across restart.
+	reg := generator.NewRegistry()
+	reg.SetGrade4(true)
+	if err := reg.Register("frac.ops.compare", &scriptedCompareGen{seq: []generator.Problem{agree1, agree2, eqNum, contra}}); err != nil {
+		t.Fatal(err)
+	}
+	eng := NewEngine(d, reg)
+	s := eng.StartWithPathFocus(d.Order(), []string{"frac.ops.compare"})
+	s.ID = "g4-frac-contrast"
+	p1, _, err := eng.NextQuestion(s)
+	if err != nil || p1.Question != agree1.Question {
+		t.Fatalf("probe 1 = %v (%v), want agree1", p1, err)
+	}
+	eng.RecordAnswer(s, "frac.ops.compare", true, true)
+	snap, err := s.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err = eng.Decode(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, _, err := eng.NextQuestion(s)
+	if err != nil || p2.Question != contra.Question {
+		t.Fatalf("probe 2 = %q (%v), want direct contradiction %q", p2.Question, err, contra.Question)
+	}
+
+	// 2. Single-probe upper-challenge anchor must open directly on a contradiction.
+	reg2 := generator.NewRegistry()
+	reg2.SetGrade4(true)
+	if err := reg2.Register("frac.ops.compare", &scriptedCompareGen{seq: []generator.Problem{agree1, eqNum, contra}}); err != nil {
+		t.Fatal(err)
+	}
+	eng2 := NewEngine(d, reg2)
+	s2 := eng2.StartWithPathFocus(d.Order(), []string{"frac.ops.compare"})
+	s2.ID = "g4-frac-upper"
+	s2.upperChallenges = map[string]bool{"frac.ops.compare": true}
+	pu, _, err := eng2.NextQuestion(s2)
+	if err != nil || pu.Question != contra.Question {
+		t.Fatalf("upper challenge probe = %q (%v), want direct contradiction", pu.Question, err)
+	}
+
+	// 3. Flag-off diagnostic stays untouched (serves scripted sequence verbatim).
+	regOff := generator.NewRegistry()
+	regOff.SetGrade4(false)
+	if err := regOff.Register("frac.ops.compare", &scriptedCompareGen{seq: []generator.Problem{agree1, agree2}}); err != nil {
+		t.Fatal(err)
+	}
+	engOff := NewEngine(d, regOff)
+	sOff := engOff.StartWithPathFocus(d.Order(), []string{"frac.ops.compare"})
+	_, _, _ = engOff.NextQuestion(sOff)
+	engOff.RecordAnswer(sOff, "frac.ops.compare", true, true)
+	pOff2, _, err := engOff.NextQuestion(sOff)
+	if err != nil || pOff2.Question != agree2.Question {
+		t.Fatalf("flag-off probe 2 = %q (%v), want verbatim %q", pOff2.Question, err, agree2.Question)
+	}
+
+	// 4. RetryServe rollback restores lastContrastMet for the retried probe.
+	regRetry := generator.NewRegistry()
+	regRetry.SetGrade4(true)
+	if err := regRetry.Register("frac.ops.compare", &scriptedCompareGen{seq: []generator.Problem{contra, agree1}}); err != nil {
+		t.Fatal(err)
+	}
+	engRetry := NewEngine(d, regRetry)
+	sRetry := engRetry.StartWithPathFocus(d.Order(), []string{"frac.ops.compare"})
+	sRetry.beliefs["frac.ops.compare"] = 0.8
+	if _, _, err := engRetry.NextQuestion(sRetry); err != nil {
+		t.Fatal(err)
+	}
+	engRetry.RecordAnswer(sRetry, "frac.ops.compare", false, false)
+	if _, _, err := engRetry.NextQuestion(sRetry); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := engRetry.RetryServe(sRetry, "frac.ops.compare"); err != nil {
+		t.Fatalf("RetryServe failed: %v", err)
+	}
+	if !sRetry.lastContrastMet {
+		t.Fatal("RetryServe did not restore lastContrastMet for retried direct contradiction")
+	}
+}

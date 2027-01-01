@@ -2443,8 +2443,18 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			focus = s.regroupPracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
 		}
 		excludeStems(missedStems)
+	} else if s.grade4 && requested == "shortcut_contrast" {
+		var missedStems []string
+		if recRole, mStems := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole != "" {
+			focus, missedStems = recRole, mStems
+		} else {
+			focus = s.shortcutPracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
+		}
+		excludeStems(missedStems)
 	} else if s.grade4 && conceptID == "frac.ops.compare" && r.URL.Query().Get("focus") == "same_numerator" {
 		focus = "same_numerator"
+	} else if s.grade4 && conceptID == "arith.dec.compare" && r.URL.Query().Get("focus") == "dec_compare_contrast" {
+		focus = "dec_compare_contrast"
 	} else if s.grade4 && conceptID == "arith.round.thousands" && r.URL.Query().Get("focus") == "midpoint_tie" {
 		focus = "midpoint_tie"
 	} else if s.grade4 && conceptID == "arith.mult.triple" && r.URL.Query().Get("focus") == "interior_zero" {
@@ -2697,7 +2707,9 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		var genErr error
 		poolCount := count + len(excluded) + len(recent) + 5
 		if s.grade4 && (conceptID == "arith.place.tens" || conceptID == "frac.basics.equivalent" || conceptID == "frac.add.same" ||
-			conceptID == "arith.div.concept" || conceptID == "arith.div.interpret_remainder" || conceptID == "arith.word.comparison") && poolCount < 20 {
+			conceptID == "arith.div.concept" || conceptID == "arith.div.interpret_remainder" || conceptID == "arith.word.comparison" ||
+			conceptID == "frac.ops.compare" || conceptID == "arith.dec.compare" || conceptID == "frac.ops.benchmark" ||
+			conceptID == "arith.order_ops.basic" || conceptID == "arith.factor.even_odd") && poolCount < 20 {
 			poolCount = 20
 		}
 		problems, genErr = reg.BatchGenerateContext(conceptID, poolCount, generator.GeneratorContext{Difficulty: diff, Seed: seed, KPOrdinal: kpOrdinal})
@@ -2820,6 +2832,12 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	} else {
 		limit := min(count, len(candidates))
 		fresh = candidates[:limit]
+	}
+	if s.grade4 && focus == "" && assessPlaceRole == "" && len(fresh) >= 2 {
+		fresh = g4EnsureBatchShortcutContrast(reg, g4BatchContrastOpts{
+			conceptID: conceptID, kp: kpOrdinal, diff: diff, seed: seed,
+			excluded: excluded, excludedCalc: excludedCalc, recent: recent, recentCalc: recentCalc,
+		}, fresh, candidates)
 	}
 	if assessPlaceRole != "" {
 		var lead generator.Problem
@@ -3366,6 +3384,19 @@ func g4AssessmentRoleAndKP(concept, question, expected string) (string, int) {
 		}
 		if strings.Contains(stem, "Who ") {
 			return "whole_size", 2
+		}
+		if g4FracCompareDirectContradiction(stem, nil) {
+			return "frac_compare_contrast", 1
+		}
+		if strings.HasPrefix(stem, "Compare:") {
+			return "", 1
+		}
+	case "frac.ops.benchmark":
+		if g4FracBenchmarkDirectContradiction(stem, nil) {
+			return "frac_benchmark_contrast", 1
+		}
+		if g4BenchRe.MatchString(stem) {
+			return "", 1
 		}
 	case "arith.order_ops.basic":
 		if g4OrderOpsRe.MatchString(stem) {
@@ -3948,6 +3979,8 @@ func g4MatchesRetryFocus(focus string, p generator.Problem) bool {
 		return p.Facts["label"] != "" && p.Facts["label"] != "millions"
 	case "same_numerator":
 		return p.Facts["a_num"] != "" && p.Facts["a_num"] == p.Facts["b_num"] && p.Facts["a_den"] != p.Facts["b_den"]
+	case "dec_compare_contrast":
+		return g4DecCompareDirectContradiction(p.Question)
 	case "midpoint_tie":
 		if toVal, err := strconv.Atoi(p.Facts["to"]); err == nil && toVal >= 10 {
 			remVal, errR := strconv.Atoi(p.Facts["remainder"])
@@ -4158,6 +4191,9 @@ func g4PracticeCalcKey(conceptID, question string) string {
 			return fmt.Sprintf("div:%s/%s", m[1], m[2])
 		}
 		return ""
+	}
+	if conceptID == "frac.ops.compare" {
+		return g4FracCompareCalcKey(question)
 	}
 	if conceptID == "arith.div.interpret_remainder" || conceptID == "arith.word.comparison" || conceptID == "arith.money.change" {
 		return g4StoryCalcKey(conceptID, question)

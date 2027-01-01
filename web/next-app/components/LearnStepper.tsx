@@ -280,7 +280,9 @@ const PRACTICE_ROLES: Record<string, readonly string[]> = {
   'arith.div.concept#0': ['div_sharing_unit', 'div_sharing_calc'],
   'arith.div.concept#1': ['div_grouping_unit', 'div_grouping_calc'],
   'frac.basics.parts#0': ['frac_parts_numerator', 'frac_parts_denominator'],
+  'frac.ops.compare#0': ['frac_compare_contrast'],
   'frac.ops.compare#1': ['compare_reason', 'whole_size', 'whole_unknown'],
+  'frac.ops.benchmark#0': ['frac_benchmark_contrast'],
   'geo.basic.angles#1': ['turn_fixed', 'turn_wider', 'turn_closer'],
   'geo.basic.angle_measure#0': ['measure_protractor', 'sketch_protractor'],
   'arith.time.elapsed#1': ['start_time', 'finish_time'],
@@ -446,6 +448,16 @@ function secondPracticeDecision(conceptId: string, kpIndex: number, streak?: num
   if (conceptId === 'arith.div.remainder' && kpIndex === 0) return 'remainder_contrast'
   if (conceptId === 'geo.basic.angles' && (kpIndex === 1 || kpIndex === 2)) return 'angle_contrast'
   if (conceptId === 'geo.basic.angle_measure' && kpIndex === 0) return 'angle_contrast'
+  if (
+    (conceptId === 'frac.ops.compare' && kpIndex === 0) ||
+    (conceptId === 'arith.dec.compare' && kpIndex >= 0 && kpIndex <= 2) ||
+    (conceptId === 'frac.ops.benchmark' && kpIndex === 0) ||
+    (conceptId === 'arith.div.interpret_remainder' && kpIndex === 1) ||
+    (conceptId === 'arith.order_ops.basic' && kpIndex === 0) ||
+    (conceptId === 'arith.factor.even_odd' && kpIndex === 0)
+  ) {
+    return 'shortcut_contrast'
+  }
   return undefined
 }
 

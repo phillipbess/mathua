@@ -2986,4 +2986,95 @@ describe('BLIND-HOUSEHOLD Findings 2 & 3: Actionable prerequisite ordering and c
       expect(api.clearLessonState).toHaveBeenCalledWith('frac.add.same', expect.any(Number), 'finished')
     })
   })
+
+  it('requests shortcut_contrast on frac.ops.compare KP 1 second draw and reload, preserves saved prompt and requires fresh direct contradiction after a miss', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const cid = 'frac.ops.compare'
+    const qAgree = { question: 'Compare: \\(\\frac{5}{8} \\_\\_ \\frac{3}{5}\\) (enter <, = or >)', answer_hint: 'Enter <, = or >.', answer_input_mode: 'text' }
+    const qContra1 = { question: 'Compare: \\(\\frac{3}{5} \\_\\_ \\frac{4}{8}\\) (enter <, = or >)', answer_hint: 'Enter <, = or >.', answer_input_mode: 'text' }
+    const qContra2 = { question: 'Compare: \\(\\frac{2}{5} \\_\\_ \\frac{4}{10}\\) (enter <, = or >)', answer_hint: 'Enter <, = or >.', answer_input_mode: 'text' }
+    const qSaved = { question: 'Compare: \\(\\frac{4}{8} \\_\\_ \\frac{3}{5}\\) (enter <, = or >)', answer_hint: 'Enter <, = or >.', answer_input_mode: 'text' }
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: cid, eligible: true, ready: true, weak: [], missing: [],
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      kps: [{ ordinal: 1, label: 'Compare fractions on the same whole' }],
+    } as never)
+
+    // 1. Clean item 1 requests shortcut_contrast on item 2 and finishes in 2 successes.
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonPractice).mockImplementation(async (_c, _n, opts) => ({
+      questions: opts?.focus === 'shortcut_contrast' ? [qContra1] : [qAgree, qAgree],
+    }) as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: true, explanation: '5/8 > 3/5.', expected_answer: '>', xp: 0, streak: 1 } as never)
+      .mockResolvedValueOnce({ correct: true, practice_focus: 'frac_compare_contrast', explanation: '3/5 > 4/8.', expected_answer: '>', xp: 0, streak: 2 } as never)
+
+    const r1 = render(<LearnStepper conceptId={cid} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    fireEvent.click(await screen.findByRole('button', { name: '5/8 is greater than 3/5' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(cid, 1, expect.objectContaining({ kp_ordinal: 1, focus: 'shortcut_contrast' }))
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '3/5 is greater than 4/8' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.clearLessonState).toHaveBeenCalledWith(cid, expect.any(Number), 'finished')
+    })
+    r1.unmount()
+
+    // 2. Reload interrupted at streak 1 (no pending_question) requests shortcut_contrast.
+    vi.mocked(api.getLessonPractice).mockClear()
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true,
+      clientSeq: 2,
+      state: { concept_id: cid, kp_index: 0, consecutive: 1, answered: 1, correct: 1, client_seq: 2 },
+    } as never)
+    const r2 = render(<LearnStepper conceptId={cid} />)
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(cid, 1, expect.objectContaining({ kp_ordinal: 1, focus: 'shortcut_contrast' }))
+    })
+    r2.unmount()
+
+    // 3. Reload with saved pending_question + draft preserves both untouched.
+    vi.mocked(api.getLessonPractice).mockClear()
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true,
+      clientSeq: 3,
+      state: { concept_id: cid, kp_index: 0, consecutive: 1, answered: 1, correct: 1, client_seq: 3, pending_question: qSaved, draft: '<' },
+    } as never)
+    const r3 = render(<LearnStepper conceptId={cid} />)
+    expect(await screen.findByRole('button', { name: '4/8 is less than 3/5' })).toHaveAttribute('aria-pressed', 'true')
+    expect(api.getLessonPractice).not.toHaveBeenCalledWith(cid, 1, expect.objectContaining({ focus: 'shortcut_contrast' }))
+    r3.unmount()
+
+    // 4. Missed direct contradiction sets retry_focus=frac_compare_contrast and holds
+    // completion until a fresh direct contradiction succeeds.
+    vi.mocked(api.clearLessonState).mockClear()
+    vi.mocked(api.getLessonPractice).mockImplementation(async (_c, _n, opts) => ({
+      questions: opts?.focus === 'frac_compare_contrast' ? [qContra2] : [qContra1],
+    }) as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true,
+      clientSeq: 4,
+      state: { concept_id: cid, kp_index: 0, consecutive: 1, answered: 2, correct: 1, section_misses: 0, retry_focus: 'frac_compare_contrast', client_seq: 4, pending_question: qAgree },
+    } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: true, explanation: '5/8 > 3/5.', expected_answer: '>', xp: 0, streak: 1 } as never)
+      .mockResolvedValueOnce({ correct: true, practice_focus: 'frac_compare_contrast', explanation: '2/5 = 4/10.', expected_answer: '=', xp: 0, streak: 2 } as never)
+    const r4 = render(<LearnStepper conceptId={cid} />)
+    fireEvent.click(await screen.findByRole('button', { name: '5/8 is greater than 3/5' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(cid, 1, expect.objectContaining({ kp_ordinal: 1, focus: 'frac_compare_contrast' }))
+      expect(api.clearLessonState).not.toHaveBeenCalled()
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '2/5 equals 4/10' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.clearLessonState).toHaveBeenCalledWith(cid, expect.any(Number), 'finished')
+    })
+    r4.unmount()
+  })
 })
