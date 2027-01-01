@@ -192,6 +192,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
     answerInputMode?: string
     workId?: string
     draft?: QuizDraft
+    questionsTotal?: number
   } | null>(null)
 
   const routineDraftActive = phase === 'quiz' && !lessonState && !quizLastResult && !practice?.model && !finished && !held
@@ -233,6 +234,10 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
     }
     setLessonState(null)
     if (res.done) {
+      setFamily(!!res.grade4)
+      setModeled(false)
+      setSkipCount(0)
+      setQuizAccuracy({ correct: res.correct_count ?? 0, total: res.answered ?? 0 })
       setQuizWorkId('')
       setQuizScratch('')
       setScratchOpen(false)
@@ -322,6 +327,15 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
         } else {
           setStartError('We could not open this check right now. Please try again or head back to Learn.')
         }
+        setPhase('failed')
+        return
+      }
+      if (resumeOnly && getErrorStatus(e) === 410) {
+        const msg = typeof e === 'object' && e !== null && 'serverMessage' in e && typeof (e as { serverMessage?: unknown }).serverMessage === 'string'
+          ? (e as { serverMessage: string }).serverMessage.trim()
+          : ''
+        setSessionExpired(true)
+        setStartError(msg || 'This run is already closed or expired. Head back to Learn to see what is next.')
         setPhase('failed')
         return
       }
@@ -558,15 +572,19 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
         answerInputMode: data.answer_input_mode,
         workId: data.work_id,
         draft: data.draft,
+        questionsTotal: data.questions_total,
       }
       setLoading(false)
     } catch (e) {
       if (activeWorkId) {
         writeLocalQuizDraft(quizSessionId.current, activeWorkId, { answer: quizAnswerInput, scratch: quizScratch })
         setUncertainSubmit(true)
+        const serverMsg = typeof e === 'object' && e !== null && 'serverMessage' in e && typeof (e as { serverMessage?: unknown }).serverMessage === 'string'
+          ? (e as { serverMessage: string }).serverMessage.trim()
+          : ''
         setNote(
           getErrorStatus(e) === 409
-            ? 'This question is no longer current. Check your saved progress to continue.'
+            ? (serverMsg || 'This question is no longer current. Check your saved progress to continue.')
             : 'Your answer could not be confirmed yet and is still pending. Check your saved progress before trying again.',
         )
       } else {
@@ -586,6 +604,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
     format?: QuestionFormatFields,
     nextWorkId = '',
     nextDraft?: QuizDraft,
+    nextTotal?: number,
   ) {
     const restored = nextWorkId
       ? restoreQuizDraft(quizSessionId.current, nextWorkId, nextDraft, '')
@@ -595,6 +614,9 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
     quizShownAt.current = Date.now()
     setQuizConceptName(name)
     setQuizCount(prev => prev + 1)
+    if (typeof nextTotal === 'number' && nextTotal > 0) {
+      setQuizQuestionsTotal(nextTotal)
+    }
     setQuizLastResult(null)
     setQuizWorkId(nextWorkId)
     setQuizAnswerInput(restored.draft.answer)
@@ -661,6 +683,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
         data,
         data.work_id ?? '',
         data.draft,
+        data.questions_total,
       )
     } catch (e) {
       if (activeWorkId) {
@@ -714,6 +737,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
       },
       staged.workId ?? '',
       staged.draft,
+      staged.questionsTotal,
     )
   }
 

@@ -651,4 +651,86 @@ describe('Resume UI recovery for lesson checks and routine quizzes', () => {
       work_id: 'w-9',
     })
   })
+
+  it('surfaces 409 cooldown serverMessage, updates pruned questions_total on advance and shows saved done summary', async () => {
+    const cooldownErr = Object.assign(new Error('409'), {
+      status: 409,
+      serverMessage: 'Good place to take a short break on this topic. Your work is saved and you can come back fresh later.',
+    })
+    vi.mocked(startQuizSession)
+      .mockResolvedValueOnce({
+        session_id: 's-r1b',
+        grade4: true,
+        work_id: 'w-add-1',
+        concept_id: 'arith.add.single',
+        concept_name: 'Single-digit addition',
+        question: '4 + 2 = ?',
+        grading_type: 'numeric',
+        closed_book: true,
+        questions_total: 4,
+        position: 1,
+        answered: 0,
+        correct_count: 0,
+      })
+      .mockResolvedValueOnce({
+        session_id: 's-r1b',
+        done: true,
+        grade4: true,
+        answered: 1,
+        correct_count: 1,
+      })
+    vi.mocked(submitQuizAnswer)
+      .mockResolvedValueOnce({
+        done: false,
+        correct: true,
+        feedback: 'Correct!',
+        concept_id: 'arith.add.single',
+        concept_name: 'Single-digit addition',
+        question: '3 + 5 = ?',
+        grading_type: 'numeric',
+        work_id: 'w-add-2',
+        questions_total: 2,
+      })
+      .mockRejectedValueOnce(cooldownErr)
+
+    render(<QuizHost />)
+    fireEvent.click(screen.getByRole('button', { name: /start quiz/i }))
+    await screen.findByText('4 + 2 = ?')
+    expect(screen.getByText(/quiz question 1 of 4/i)).toBeTruthy()
+
+    const input = screen.getByRole('textbox')
+    fireEvent.change(input, { target: { value: '6' } })
+    fireEvent.click(screen.getByRole('button', { name: /check/i }))
+    await screen.findByRole('button', { name: /next/i })
+    fireEvent.click(screen.getByRole('button', { name: /next/i }))
+    await screen.findByText('3 + 5 = ?')
+    expect(screen.getByText(/quiz question 2 of 2/i)).toBeTruthy()
+
+    const input2 = screen.getByRole('textbox')
+    fireEvent.change(input2, { target: { value: '8' } })
+    fireEvent.click(screen.getByRole('button', { name: /check/i }))
+    await screen.findByText(/good place to take a short break on this topic/i)
+    fireEvent.click(screen.getByRole('button', { name: /check saved progress/i }))
+    await screen.findByText(/check complete/i)
+    expect(screen.getByRole('link', { name: /keep learning/i }).getAttribute('href')).toBe('/learn')
+  })
+
+  it('treats 410 on resume-only reload as a closed quiz with Back to Learn', async () => {
+    const prevFlag = process.env.MATHUA_GRADE4
+    process.env.MATHUA_GRADE4 = '1'
+    try {
+      const closedErr = Object.assign(new Error('410'), {
+        status: 410,
+        serverMessage: 'That check has closed. Return to Learn.',
+      })
+      vi.mocked(startQuizSession).mockRejectedValueOnce(closedErr)
+
+      render(<QuizHost resume />)
+      await screen.findByText(/this quiz has already ended/i)
+      expect(screen.getByText(/that check has closed\. return to learn\./i)).toBeTruthy()
+      expect(screen.getByRole('link', { name: /back to learn/i }).getAttribute('href')).toBe('/learn')
+    } finally {
+      process.env.MATHUA_GRADE4 = prevFlag
+    }
+  })
 })

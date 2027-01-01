@@ -6765,6 +6765,16 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if existing != nil {
+			if s.grade4 && existing.Lantern == nil {
+				currentCooled, changed := s.pruneCooledQuizSlots(existing, studentID, true)
+				if currentCooled {
+					_, _ = s.advanceOrClosePrunedQuiz(w, existing, studentID, true)
+					return
+				}
+				if changed && !s.saveQuizOrReport(w, existing, false) {
+					return
+				}
+			}
 			s.writeQuizSessionStart(w, existing, studentID)
 			return
 		}
@@ -7031,6 +7041,18 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "practice unavailable", 400)
 		return
 	}
+	var cooledSet map[string]bool
+	if s.grade4 && studentID != "" && sess.Lantern == nil {
+		cooledSet = s.eng.Grade4CooledDownConcepts(studentID, time.Now())
+		if cooledSet[req.ConceptID] && !s.hasCommittedRoutineQuizSubmission(studentID, sess.WorkID) {
+			_, _ = pruneCooledQuizSlotsWithSet(sess, cooledSet, true)
+			if _, ok := s.advanceOrClosePrunedQuiz(w, sess, studentID, false); !ok {
+				return
+			}
+			writeFamilyCooldown(w)
+			return
+		}
+	}
 	if s.grade4 && sess.StudentID != "" && req.ConceptID == productConcept {
 		if !req.Clue && !req.DontKnow && !validLanternCount(req.Answer) {
 			invalidLessonInput(w, false)
@@ -7075,6 +7097,9 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	// Record via quiz engine (advance index)
 	qEng := quiz.NewEngine(s.eng.GetDAG(), s.eng.GetGeneratorRegistry())
+	if s.grade4 && studentID != "" && sess.Lantern == nil {
+		_, _ = pruneCooledQuizSlotsWithSet(sess, cooledSet, false)
+	}
 	durable := s.grade4 && sess.StudentID != "" && sess.WorkID != ""
 	if !durable {
 		qEng.RecordAnswer(sess, req.ConceptID, gr.Correct)
@@ -7352,6 +7377,9 @@ func (s *Server) handleQuizSkip(w http.ResponseWriter, r *http.Request) {
 	}
 	qEng := quiz.NewEngine(s.eng.GetDAG(), s.eng.GetGeneratorRegistry())
 	qEng.SkipQuestion(sess)
+	if s.grade4 && studentID != "" && sess.Lantern == nil {
+		_, _ = s.pruneCooledQuizSlots(sess, studentID, true)
+	}
 	if qEng.IsComplete(sess) {
 		if durable {
 			if !s.saveQuizOrReport(w, sess, true) {

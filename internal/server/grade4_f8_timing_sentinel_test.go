@@ -266,6 +266,11 @@ func TestGrade4F8LiveTimingAndPersistentDifficultySentinel(t *testing.T) {
 	t.Run("interleaving_preserves_overdue_slots_4_and_5", testF8InterleavingOverdueSlots)
 	t.Run("scores_next_and_quiz_session_agree_with_flag_off_control", testF8ScoresNextAndQuizParity)
 	t.Run("mixed_quiz_excludes_cooled_daily_and_prolonged_skills_until_expiry", testF8MixedQuizCooldownExclusion)
+	t.Run("mid_quiz_queued_break_prunes_and_finishes", testF8MidQuizQueuedBreakPrunesAndFinishes)
+	t.Run("mid_quiz_no_reload_and_skip_under_break", testF8MidQuizNoReloadQueuedAndSkip)
+	t.Run("mid_quiz_displayed_break_blocks_stale_submit", testF8MidQuizDisplayedBreakBlocksStaleSubmitAndExitsCleanly)
+	t.Run("mid_quiz_displayed_break_closes_cleanly_when_empty", testF8MidQuizDisplayedBreakClosesCleanlyWhenEmpty)
+	t.Run("mid_quiz_committed_replay_and_flag_off_control", testF8MidQuizCommittedReplayAndFlagOffControl)
 	t.Run("post_mastery_recovery_opens_quiz_and_clears_after_check", testF8PostMasteryRecoveryOpensQuiz)
 	t.Run("fifth_profile_persistent_40pct_accuracy_without_lantern", testF8FifthProfilePersistent40Pct)
 }

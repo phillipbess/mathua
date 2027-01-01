@@ -2708,6 +2708,53 @@ func studySubmissionHash(studentID, conceptID, answer string, elapsed float64, q
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+func replayAnswerResultFromJSON(raw string) *AnswerResult {
+	res := &AnswerResult{}
+	if raw == "" {
+		return res
+	}
+	var stored struct {
+		Correct        bool     `json:"correct"`
+		Feedback       string   `json:"feedback"`
+		Diagnosis      string   `json:"diagnosis"`
+		Explanation    string   `json:"explanation"`
+		NewStatus      string   `json:"new_status"`
+		Streak         int      `json:"streak"`
+		RequiredStreak int      `json:"required_streak"`
+		XP             int      `json:"xp"`
+		ExpectedAnswer string   `json:"expected_answer"`
+		Halted         bool     `json:"halted"`
+		CooldownActive bool     `json:"cooldown_active"`
+		PracticeFocus  string   `json:"practice_focus"`
+		Remedial       []string `json:"remedial"`
+		XPAdjustment   int      `json:"xp_adjustment"`
+		XPNote         string   `json:"xp_note"`
+		XPReasonCode   string   `json:"xp_reason_code"`
+		XPSource       string   `json:"xp_source"`
+	}
+	if json.Unmarshal([]byte(raw), &stored) != nil {
+		return res
+	}
+	res.Correct = stored.Correct
+	res.Feedback = stored.Feedback
+	res.Diagnosis = stored.Diagnosis
+	res.Explanation = stored.Explanation
+	res.NewStatus = mastery.Status(stored.NewStatus)
+	res.Streak = stored.Streak
+	res.RequiredStreak = stored.RequiredStreak
+	res.XP = stored.XP
+	res.ExpectedAnswer = stored.ExpectedAnswer
+	res.Halted = stored.Halted
+	res.CooldownActive = stored.CooldownActive
+	res.PracticeFocus = stored.PracticeFocus
+	res.Remedial = stored.Remedial
+	res.XPAdjustment = stored.XPAdjustment
+	res.XPNote = stored.XPNote
+	res.XPReasonCode = stored.XPReasonCode
+	res.XPSource = stored.XPSource
+	return res
+}
+
 func studyAnswerResponseJSON(res *AnswerResult) string {
 	payload := map[string]interface{}{
 		"correct":         res.Correct,
@@ -2891,7 +2938,11 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 		return nil, err
 	}
 	if outcome.Replayed {
-		return &AnswerResult{ResponseJSON: outcome.ResponseJSON, AttemptRowID: outcome.AttemptID, Replayed: true}, nil
+		replayed := replayAnswerResultFromJSON(outcome.ResponseJSON)
+		replayed.ResponseJSON = outcome.ResponseJSON
+		replayed.AttemptRowID = outcome.AttemptID
+		replayed.Replayed = true
+		return replayed, nil
 	}
 	// Publish the new KP state only after the answer row committed. On replay
 	// the stored winner already published it, so a stale retry must not overwrite

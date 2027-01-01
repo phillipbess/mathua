@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/storage"
@@ -181,9 +182,14 @@ func (s *Server) recoverQuizAnswer(sess *quiz.Session) (bool, error) {
 		beginLanternCorrection(sess, "")
 		return false, s.persistQuiz(sess, false)
 	}
+	pruned := false
+	if sess.Lantern == nil {
+		_, pruned = s.pruneCooledQuizSlots(sess, sess.StudentID, true)
+	}
 	if q.IsComplete(sess) {
-		// A final routine answer removes its bookmark in the answer transaction.
-		if sess.Lantern == nil {
+		// A final routine answer removes its bookmark in the answer transaction,
+		// unless a protective break pruned the remaining queued items after commit.
+		if sess.Lantern == nil && !pruned {
 			return false, errQuizBookmark
 		}
 		return true, s.persistQuiz(sess, true)
@@ -249,6 +255,113 @@ func (s *Server) restoreQuizForRequest(w http.ResponseWriter, id string) bool {
 		return false
 	}
 	return true
+}
+
+// pruneCooledQuizSlots removes Grade 4 concepts currently on a protective break
+// from the ungraded tail of an open routine quiz while preserving answered items.
+// Caller holds grade4QuizMu (or owns the session exclusively during recovery).
+func (s *Server) pruneCooledQuizSlots(sess *quiz.Session, studentID string, includeCurrent bool) (currentCooled, changed bool) {
+	if !s.grade4 || studentID == "" || sess == nil || sess.Lantern != nil {
+		return false, false
+	}
+	return pruneCooledQuizSlotsWithSet(sess, s.eng.Grade4CooledDownConcepts(studentID, time.Now()), includeCurrent)
+}
+
+func pruneCooledQuizSlotsWithSet(sess *quiz.Session, cooled map[string]bool, includeCurrent bool) (currentCooled, changed bool) {
+	if sess == nil || sess.Lantern != nil || len(cooled) == 0 {
+		return false, false
+	}
+	sess.Lock()
+	defer sess.Unlock()
+	start := sess.Index
+	if start < 0 {
+		start = 0
+	}
+	if start > len(sess.Order) {
+		start = len(sess.Order)
+	}
+	if start < len(sess.Order) && cooled[sess.Order[start].ID] {
+		currentCooled = true
+	} else if sess.LastConceptID != "" && cooled[sess.LastConceptID] {
+		currentCooled = true
+	}
+	filterFrom := start
+	if !includeCurrent {
+		filterFrom = min(start+1, len(sess.Order))
+	}
+	kept := make([]*concepts.Concept, 0, len(sess.Order))
+	kept = append(kept, sess.Order[:filterFrom]...)
+	for _, c := range sess.Order[filterFrom:] {
+		if cooled[c.ID] {
+			changed = true
+			continue
+		}
+		kept = append(kept, c)
+	}
+	if changed {
+		sess.Order = kept
+	}
+	return currentCooled, changed
+}
+
+func (s *Server) hasCommittedRoutineQuizSubmission(studentID, workID string) bool {
+	if !s.grade4 || studentID == "" || workID == "" {
+		return false
+	}
+	st, ok := s.repo.(storage.StudySubmissionStore)
+	if !ok {
+		return false
+	}
+	row, err := st.GetStudySubmission(studentID, "routine_quiz", workID)
+	return err == nil && row != nil
+}
+
+// advanceOrClosePrunedQuiz advances a routine quiz whose current item entered a
+// protective break onto the next eligible item, or closes it cleanly when none
+// remain (preserving any prior committed answers). Caller holds grade4QuizMu.
+func (s *Server) advanceOrClosePrunedQuiz(w http.ResponseWriter, sess *quiz.Session, studentID string, writeResume bool) (closed, ok bool) {
+	qEng := quiz.NewEngine(s.eng.GetDAG(), s.eng.GetGeneratorRegistry())
+	if qEng.IsComplete(sess) {
+		sess.Lock()
+		sess.LastProblem = nil
+		sess.LastConceptID = ""
+		answered := len(sess.Attempts)
+		correct := 0
+		for _, a := range sess.Attempts {
+			if a.Correct {
+				correct++
+			}
+		}
+		sess.Unlock()
+		if !s.saveQuizOrReport(w, sess, true) {
+			return true, false
+		}
+		if writeResume {
+			writeJSON(w, map[string]interface{}{
+				"session_id":       sess.ID,
+				"done":             true,
+				"grade4":           true,
+				"answered":         answered,
+				"correct_count":    correct,
+				"retake_available": s.quizRetakeAvailable(studentID),
+			})
+		}
+		return true, true
+	}
+	prob, cid, err := s.nextDistinctQuizQuestion(qEng, sess)
+	if err != nil || prob == nil || cid == "" {
+		s.forgetQuiz(sess)
+		writeError(w, "failed to get next quiz question", 500)
+		return false, false
+	}
+	rotateQuizWork(sess)
+	if !s.saveQuizOrReport(w, sess, false) {
+		return false, false
+	}
+	if writeResume {
+		s.writeQuizSessionStart(w, sess, studentID)
+	}
+	return false, true
 }
 
 func validQuizDraft(sess *quiz.Session, d quiz.LanternDraft) bool {
